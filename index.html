@@ -199,6 +199,26 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 :root[data-skin=friendly] #lock{background:light-dark(linear-gradient(180deg,#eaf3ff,#cfe2ff),linear-gradient(180deg,#16294a,#0b1424));color:var(--ink)}
 #upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;display:none;gap:10px;align-items:center;background:#1d6fd8;color:#fff;padding:8px 8px 8px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100% - 24px);font-size:14px;font-weight:600}
 #upd button{min-height:36px;background:#fff;color:#1d6fd8;border:0}
+/* login animation */
+#shackle{transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
+#lock.opening #shackle{transform:translateY(-9px)}
+#lock.opening .dial{animation:dialPop .7s ease both}
+#lock.opening .door form,#lock.opening .door h1,#lock.opening .door>p{animation:fadeAway .45s .25s ease forwards}
+@keyframes dialPop{0%{transform:scale(1)}35%{transform:scale(1.08)}100%{transform:scale(.6);opacity:0}}
+@keyframes fadeAway{to{opacity:0;transform:translateY(16px)}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.enter .card{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+/* briefing notification */
+#brief{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));z-index:25;width:min(440px,calc(100% - 24px));transform:translate(-50%,-140%);transition:transform .5s cubic-bezier(.2,.9,.25,1.15);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 40px rgba(15,23,42,.22);padding:12px 14px;display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+#brief.show{transform:translate(-50%,0)}
+#brief .ibox{width:38px;height:38px}
+#brief b{display:block;font-size:15px}#brief p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+#brief .bclose{margin-left:auto;background:transparent;border:0;min-height:28px;padding:0 4px;color:var(--mute);font-size:18px;line-height:1}
+/* version + refresh */
+.ver{font-size:12px;opacity:.85;margin-top:14px;text-align:center}
+.ver button{min-height:0;padding:0;background:none;border:0;color:inherit;text-decoration:underline;font-size:12px;font-weight:600}
+@keyframes spin{to{transform:rotate(360deg)}}.spin svg{animation:spin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){#lock.opening .dial,#lock.opening .door form,#lock.opening .door h1,#lock.opening .door>p,.enter .card{animation:none}#brief{transition:none}.spin svg{animation:none}}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast button{min-height:34px;background:transparent;color:inherit;border-color:currentColor}
 #modal{position:fixed;inset:0;background:rgba(5,15,30,.55);display:none;place-items:center;padding:16px;z-index:10}
@@ -216,7 +236,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <g class="ring2" id="ring"><circle cx="100" cy="96" r="76" fill="#1d3a5f"/><g id="ticks"></g></g>
       <circle cx="100" cy="96" r="44" fill="#ffffff"/>
       <rect x="84" y="94" width="32" height="24" rx="5" fill="#10223a"/>
-      <path d="M90 94v-8a10 10 0 0 1 20 0v8" fill="none" stroke="#10223a" stroke-width="5"/>
+      <path id="shackle" d="M90 94v-8a10 10 0 0 1 20 0v8" fill="none" stroke="#10223a" stroke-width="5"/>
       <circle cx="100" cy="106" r="3.5" fill="#ff7a1a"/>
     </svg>
     <h1 style="font-size:30px;margin:4px 0">Budget Vault</h1>
@@ -255,6 +275,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <button type="button" data-act="hideConnect">Cancel</button>
       <div class="msg" id="connectMsg" role="status"></div>
     </form>
+    <p class="ver" id="verLine2"></p>
   </div>
 </section>
 
@@ -270,6 +291,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
         <button type="button" data-act="tab" data-v="boost"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Boost</button>
       </nav>
       <div class="hbtns">
+        <button type="button" class="icon" data-act="refresh" id="refreshBtn" aria-label="Refresh: sync and check for updates" title="Refresh"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.8M4 4v4h4M4 13a8 8 0 0 0 14.9 3.8M20 20v-4h-4"/></svg></button>
         <button type="button" class="icon" data-act="tab" data-v="settings" aria-label="Security and backup"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></button>
         <button type="button" data-act="lock">Lock</button>
       </div>
@@ -279,6 +301,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 </div>
 
 <input type="file" id="bkIn" accept=".json,application/json" hidden>
+<div id="brief" role="status" aria-live="polite"></div>
 <div id="upd" role="status"><span>A new version of Budget Vault is ready.</span><button type="button" id="updBtn">Refresh</button></div>
 <div id="toast" role="status"><span id="toastT"></span><button type="button" id="toastU">Undo</button></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card"><h2 id="mT">Erase everything?</h2><p>This deletes the encrypted vault and the password setup on this device. It can't be undone. Save a backup first if you might want it back.</p><div class="row"><button type="button" class="dark" id="mYes">Erase</button><button type="button" id="mNo">Cancel</button></div></div></div>
@@ -683,6 +706,10 @@ let withdrawArmed=false;
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=+b.dataset.id,m=mkey(today0());
   if(a==='tab'){tab=b.dataset.v;render();window.scrollTo(0,0);return}
   if(a==='lock'){lock();return}
+  if(a==='checkUpd'){setVer('Checking…');await checkUpdate(true);return}
+  if(a==='doUpdate'){applyUpdate();return}
+  if(a==='refresh'){const btn=$('#refreshBtn');btn.classList.add('spin');const v=await latestVersion();if(v&&v!==APP_VERSION){toast('Updating to the latest version… unlock again with Face ID / Touch ID.');setTimeout(applyUpdate,900);return}
+    if(S)await syncNow('refresh');btn.classList.remove('spin');render();toast(syncCfg()?(syncState.status==='ok'?'All synced and up to date ✓':'Up to date. Sync: '+(syncState.msg||syncState.status)):'You\'re on the latest version ✓');return}
   if(a==='showConnect'){['#setupForm','#unlockForm'].forEach(s=>$(s).hidden=true);$('#connectForm').hidden=false;$('#connectMsg').textContent='';$('#ckOwner').value=$('#ckOwner').value||OWNER_GUESS;$('#ckTok').focus();return}
   if(a==='hideConnect'){$('#connectForm').hidden=true;showLock();return}
   if(!S)return;
@@ -771,10 +798,29 @@ function syncStatusHtml(){const s=syncState,c=syncCfg();if(!c)return'<span class
   return`<span class="badge ${b[1]}">${esc(b[0])}</span>${s.msg?`<p class="small ${s.status==='offline'?'mute':''}" style="margin-top:6px">${esc(s.msg)}</p>`:''}${s.status==='mismatch'?`<div class="row" style="margin-top:8px"><button type="button" class="dark" data-act="useCloud">Use the synced vault here</button><button type="button" data-act="useLocal">Keep this device's vault</button></div><p class="tiny mute">"Use the synced vault" replaces this device's data, then you unlock with that vault's master password. "Keep this device's vault" overwrites the synced copy.</p>`:''}`}
 async function adoptRemote(obj,sha){vault={v:1,salt:obj.salt,iter:obj.iter,pw:obj.pw,data:obj.data,bio:null,bioTest:'',sync:{sha,remoteUpdated:obj.updated,dirty:false}};writeVault(vault)}
 
+/* ================= login briefing ================= */
+let briefTimer;
+function briefing(){if(!S)return;const c=goalCalc(),mi=monthItems(),wk=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays>=0&&i.inDays<=7),od=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays<0);
+  const hi=(S.name?'Welcome back, '+esc(S.name):'Welcome back')+'!';const lines=[];let tone='green',icon='other';
+  if(c.status==='ahead')lines.push(`You're ${m0(c.diff)} ahead on ${esc(c.label)}. 🎉`);
+  else if(c.status==='on')lines.push(`On track for ${esc(c.label)}: ${m0(c.remaining)} to go by ${fshort(c.due)}.`);
+  else if(c.status==='behind'){lines.push(`${m0(-c.diff)} behind on ${esc(c.label)}. About ${m0(c.catchUp)} a week catches you up.`);tone='amber';icon='alert'}
+  else if(c.status==='funded')lines.push(`${esc(c.label)} is fully funded. 🎉`);
+  else if(c.status==='done')lines.push('Every rent payment on your list is paid. 🎉');
+  else lines.push('Set up your rent goal to get a weekly plan.');
+  if(c.next&&c.daysLeft<=2&&c.status!=='funded'&&c.status!=='done')lines.push(`${esc(c.label)} (${m0(c.amount)}) is due ${Math.ceil(c.daysLeft)<=0?'today':Math.ceil(c.daysLeft)===1?'tomorrow':'in '+Math.ceil(c.daysLeft)+' days'}. Mark it paid once it's done.`);
+  if(od.length){lines.push(`${od.length} bill${od.length>1?'s':''} overdue (${m0(sum(od.map(i=>i.amount)))}).`);tone='amber';icon='alert'}
+  else if(wk.length)lines.push(`${wk.length} bill${wk.length>1?'s':''} due this week (${m0(sum(wk.map(i=>i.amount)))}).`);
+  else if(mi.items.length)lines.push('No bills due this week.');
+  if(c.streak>1)lines.push(`${c.streak}-week saving streak. Keep it going!`);
+  const el=$('#brief');el.innerHTML=`${ico(icon,tone)}<div><b>${hi}</b>${lines.slice(0,3).map(l=>`<p>${l}</p>`).join('')}</div><button type="button" class="bclose" aria-label="Dismiss">×</button>`;
+  requestAnimationFrame(()=>el.classList.add('show'));clearTimeout(briefTimer);briefTimer=setTimeout(()=>el.classList.remove('show'),8000)}
+$('#brief').addEventListener('click',()=>{$('#brief').classList.remove('show')});
 /* ================= lock / unlock ================= */
-function showLock(){$('#app').style.display='none';$('#connectForm').hidden=true;$('#lock').style.display='grid';$('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;$('#bioBtn').hidden=!(vault&&vault.bio);['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');$('#ring').style.transform='rotate(0deg)'}
-function lock(){DK=null;S=null;heroPrev=null;clearTimeout(pushTimer);syncState={status:'off',msg:''};bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
-function opened(){setTimeout(()=>syncNow('open'),600);$('#ring').style.transform='rotate(200deg)';setTimeout(()=>{$('#lock').style.display='none';$('#app').style.display='block';tab='home';render();window.scrollTo(0,0)},350);last=Date.now()}
+function showLock(){$('#app').style.display='none';$('#connectForm').hidden=true;setTimeout(()=>checkUpdate(),400);$('#lock').style.display='grid';$('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;$('#bioBtn').hidden=!(vault&&vault.bio);['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');$('#ring').style.transform='rotate(0deg)'}
+function lock(){DK=null;S=null;heroPrev=null;$('#brief').classList.remove('show');clearTimeout(pushTimer);syncState={status:'off',msg:''};bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
+function opened(){setTimeout(()=>syncNow('open'),600);const rm=reduceMotion();$('#ring').style.transform='rotate(200deg)';$('#lock').classList.add('opening');
+  setTimeout(()=>{$('#lock').style.display='none';$('#lock').classList.remove('opening');$('#app').style.display='block';tab='home';const v=$('#view');if(!rm)v.classList.add('enter');render();if(!rm)v.querySelectorAll('.card').forEach((c,i)=>{c.style.animationDelay=(i*70)+'ms'});window.scrollTo(0,0);setTimeout(()=>{v.classList.remove('enter');v.querySelectorAll('.card').forEach(c=>c.style.animationDelay='')},1400);setTimeout(briefing,rm?200:700)},rm?50:750);last=Date.now()}
 const busy=(el,t)=>{el.className='msg';el.textContent=t},fail=(el,t)=>{el.className='msg err';el.textContent=t};
 $('#setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('#pw1').value,b=$('#pw2').value,m=$('#setupMsg');
   if(a.length<8)return fail(m,'Use at least 8 characters.');if(a!==b)return fail(m,'The two passwords don\'t match.');
@@ -808,10 +854,19 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.
   catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Budget Vault backup.')}});
 
 /* ================= auto-update check ================= */
-const APP_VERSION='2026-11-29.8';
-async function checkUpdate(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/APP_VERSION='([^']+)'/);if(m&&m[1]!==APP_VERSION)$('#upd').style.display='flex'}catch(e){}}
-$('#updBtn').onclick=async()=>{$('#updBtn').textContent='Updating…';try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())};
-checkUpdate();setInterval(checkUpdate,30*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+const APP_VERSION='2026-11-29.9';
+async function latestVersion(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return null;const m=(await r.text()).match(/APP_VERSION='([^']+)'/);return m?m[1]:null}catch(e){return null}}
+async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())}
+const onLockScreen=()=>!DK&&$('#lock').style.display!=='none';
+const typing=()=>['#pw','#pw1','#pw2','#ckTok'].some(s=>$(s)&&$(s).value);
+async function checkUpdate(manual){const v=await latestVersion();const lines=['#verLine2'];
+  if(v&&v!==APP_VERSION){
+    if(onLockScreen()&&!typing()){let tried='';try{tried=sessionStorage.getItem('bv.upd')||''}catch(e){}if(tried!==v){try{sessionStorage.setItem('bv.upd',v)}catch(e){}setVer('Updating to the latest version…');applyUpdate();return v}}
+    $('#upd').style.display='flex';setVer(`New version ready · <button type="button" data-act="doUpdate">Update now</button>`);return v}
+  setVer(`Version ${APP_VERSION} · ${manual?'You\'re up to date ✓':'<button type="button" data-act="checkUpd">Check for updates</button>'}`);return null}
+function setVer(html){const el=$('#verLine2');if(el)el.innerHTML=html}
+$('#updBtn').onclick=async()=>{$('#updBtn').textContent='Updating…';applyUpdate()};
+setVer(`Version ${APP_VERSION}`);checkUpdate();setInterval(checkUpdate,30*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 /* ================= install helpers ================= */
 const standalone=()=>!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
 let persisted=null;
