@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Budget Vault</title>
+<title>Penny</title>
 <meta name="theme-color" content="#0f2a4a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Budget Vault">
+<meta name="apple-mobile-web-app-title" content="Penny">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
@@ -239,8 +239,8 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <path id="shackle" d="M90 94v-8a10 10 0 0 1 20 0v8" fill="none" stroke="#10223a" stroke-width="5"/>
       <circle cx="100" cy="106" r="3.5" fill="#ff7a1a"/>
     </svg>
-    <h1 style="font-size:30px;margin:4px 0">Budget Vault</h1>
-    <p class="small" style="margin-bottom:16px">Your money plan, encrypted on this device.</p>
+    <h1 style="font-size:30px;margin:4px 0">Penny</h1>
+    <p class="small" style="margin-bottom:16px">Private · encrypted on this device.</p>
 
     <form id="setupForm" hidden>
       <h2>Create your master password</h2>
@@ -251,7 +251,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <input id="pw2" type="password" autocomplete="new-password" required>
       <button class="pri" type="submit">Create vault</button>
       <p class="small mute" style="margin-top:14px">Already have a backup file? <label for="bkIn" style="display:inline;color:var(--blue);font-size:14px;cursor:pointer;text-decoration:underline">Restore it instead</label></p>
-      <p class="small mute" style="margin-top:6px">Use Budget Vault on another device? <button type="button" class="ghost" data-act="showConnect" style="min-height:0;padding:0;font-size:14px;text-decoration:underline">Use my synced vault</button></p>
+      <p class="small mute" style="margin-top:6px">Use Penny on another device? <button type="button" class="ghost" data-act="showConnect" style="min-height:0;padding:0;font-size:14px;text-decoration:underline">Use my synced vault</button></p>
       <div class="msg" id="setupMsg" role="status"></div>
     </form>
 
@@ -267,7 +267,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 
     <form id="connectForm" hidden>
       <h2>Use your synced vault</h2>
-      <p class="small mute">Paste the GitHub access key you made for Budget Vault. This replaces any vault already on this device with the one from your other device. Then unlock it with that vault's master password.</p>
+      <p class="small mute">Paste the GitHub access key you made for Penny. This replaces any vault already on this device with the one from your other device. Then unlock it with that vault's master password.</p>
       <label for="ckTok">GitHub access key</label>
       <input id="ckTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ex. github_pat_…" required>
       <details style="margin-top:8px"><summary class="small mute">GitHub username and repository</summary><div class="form2"><div><label for="ckOwner">Username</label><input id="ckOwner" autocapitalize="off" spellcheck="false"></div><div><label for="ckRepo">Repository</label><input id="ckRepo" value="budget-vault-data" autocapitalize="off" spellcheck="false"></div></div></details>
@@ -282,7 +282,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 <div id="app">
   <header class="hdr">
     <div class="hwrap">
-      <div class="brand"><span id="syncDot" class="sdot" title="Sync" aria-hidden="true"></span><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" fill="#4fb3e8"/><circle cx="100" cy="100" r="62" fill="#fff"/><rect x="80" y="96" width="40" height="30" rx="6" fill="#10223a"/><path d="M88 96v-10a12 12 0 0 1 24 0v10" fill="none" stroke="#10223a" stroke-width="7"/></svg>Budget Vault</div>
+      <div class="brand"><span id="syncDot" class="sdot" title="Sync" aria-hidden="true"></span><svg viewBox="0 0 120 120" aria-hidden="true" style="border-radius:8px"><rect width="120" height="120" fill="#1d6fd8"/><ellipse cx="58" cy="72" rx="32" ry="25" fill="#ffd8e6"/><path d="M36 52l-4-11 12 6z" fill="#ffd8e6"/><ellipse cx="88" cy="72" rx="7" ry="8" fill="#ffb3cd"/><circle cx="75" cy="63" r="3" fill="#0f172a"/><rect x="50" y="48" width="16" height="4" rx="2" fill="#c2255c"/><circle cx="58" cy="30" r="11" fill="#ffd43b"/></svg>Penny</div>
       <nav class="nav" id="nav" aria-label="Sections">
         <button type="button" data-act="tab" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
         <button type="button" data-act="tab" data-v="rent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Rent goal</button>
@@ -302,7 +302,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 
 <input type="file" id="bkIn" accept=".json,application/json" hidden>
 <div id="brief" role="status" aria-live="polite"></div>
-<div id="upd" role="status"><span>A new version of Budget Vault is ready.</span><button type="button" id="updBtn">Refresh</button></div>
+<div id="upd" role="status"><span>A new version of Penny is ready.</span><button type="button" id="updBtn">Refresh</button></div>
 <div id="toast" role="status"><span id="toastT"></span><button type="button" id="toastU">Undo</button></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card"><h2 id="mT">Erase everything?</h2><p>This deletes the encrypted vault and the password setup on this device. It can't be undone. Save a backup first if you might want it back.</p><div class="row"><button type="button" class="dark" id="mYes">Erase</button><button type="button" id="mNo">Cancel</button></div></div></div>
 
@@ -362,7 +362,7 @@ async function enrollBio(){
   const note=t=>{vault.bioTest=t+' · '+new Date().toLocaleString();writeVault(vault);bioNote=t;render()};
   if(!hasPK())return note('Not available: this page has no passkey support.');
   const salt=rnd(32);let cred;
-  try{cred=await navigator.credentials.create({publicKey:{rp:{name:'Budget Vault'},user:{id:rnd(16),name:'budget-vault',displayName:'Budget Vault'},challenge:rnd(32),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000,extensions:{prf:{eval:{first:salt}}}}})}
+  try{cred=await navigator.credentials.create({publicKey:{rp:{name:'Penny'},user:{id:rnd(16),name:'penny',displayName:'Penny'},challenge:rnd(32),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000,extensions:{prf:{eval:{first:salt}}}}})}
   catch(e){return note('Setup failed: '+why(e))}
   const ext=cred.getClientExtensionResults?cred.getClientExtensionResults():{};
   let out=ext.prf&&ext.prf.results&&ext.prf.results.first;
@@ -763,9 +763,9 @@ async function ghApi(cfg,method,path,body,keepalive){return fetch('https://api.g
 async function remoteGet(cfg){const r=await ghApi(cfg,'GET','/contents/'+FILE+'?ref=main&t='+Date.now());
   if(r.status===404){const rr=await ghApi(cfg,'GET','');if(rr.ok)return{none:true};throw syncErr(rr)}
   if(!r.ok)throw syncErr(r);const j=await r.json();const obj=JSON.parse(dec.decode(unb64(String(j.content||'').replace(/\s/g,''))));
-  if(!obj||obj.app!=='budget-vault'||!obj.salt||!obj.pw||!obj.data)throw new Error('The synced file doesn\'t look like a Budget Vault.');return{sha:j.sha,obj}}
+  if(!obj||obj.app!=='budget-vault'||!obj.salt||!obj.pw||!obj.data)throw new Error('The synced file doesn\'t look like a Penny vault.');return{sha:j.sha,obj}}
 const packRemote=()=>({app:'budget-vault',fmt:1,updated:(S&&S.updated)||Date.now(),salt:vault.salt,iter:vault.iter,pw:vault.pw,data:vault.data});
-async function remotePut(cfg,obj,sha,keepalive){const body={message:'Budget Vault sync',content:b64(enc.encode(JSON.stringify(obj))),branch:'main'};if(sha)body.sha=sha;
+async function remotePut(cfg,obj,sha,keepalive){const body={message:'Penny sync',content:b64(enc.encode(JSON.stringify(obj))),branch:'main'};if(sha)body.sha=sha;
   const r=await ghApi(cfg,'PUT','/contents/'+FILE,body,keepalive);if(r.status===409||r.status===422)return{conflict:true};if(!r.ok)throw syncErr(r);const j=await r.json();return{sha:j.content&&j.content.sha}}
 function mergeS(a,b){const[n,o]=(a.updated||0)>=(b.updated||0)?[a,b]:[b,a];const out=JSON.parse(JSON.stringify(n));
   const del=new Set([...(a.del||[]),...(b.del||[])]);out.del=[...del].slice(-1000);
@@ -845,16 +845,16 @@ $('#mNo').onclick=()=>{$('#modal').style.display='none'};
 $('#mYes').onclick=()=>{$('#modal').style.display='none';dropVault();vault=null;lock()};
 
 /* ================= backup ================= */
-async function backup(){const m=$('#bkMsg');if(!vault||!vault.data)return;const name='budget-vault-backup-'+iso(new Date())+'.json';
+async function backup(){const m=$('#bkMsg');if(!vault||!vault.data)return;const name='penny-backup-'+iso(new Date())+'.json';
   const file=new File([JSON.stringify({app:'budget-vault',saved:new Date().toISOString(),vault})],name,{type:'application/json'});
-  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Budget Vault backup'});busy(m,'Backup shared. Pick "Save to Files" to keep it in iCloud Drive.');return}}catch(e){if(e&&e.name==='AbortError')return busy(m,'Backup cancelled.')}
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Penny backup'});busy(m,'Backup shared. Pick "Save to Files" to keep it in iCloud Drive.');return}}catch(e){if(e&&e.name==='AbortError')return busy(m,'Backup cancelled.')}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);busy(m,'Backup file saved: '+name)}
 $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());const v=j&&j.vault;if(!v||v.v!==1||!v.salt||!v.pw||!v.data||!v.data.ct)throw new Error('bad');vault=v;writeVault(vault);lock();busy($('#unlockMsg'),'Backup restored. Unlock it with the master password it was made with.')}
-  catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Budget Vault backup.')}});
+  catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Penny backup.')}});
 
 /* ================= auto-update check ================= */
-const APP_VERSION='2026-11-29.9';
+const APP_VERSION='2026-11-29.10';
 async function latestVersion(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return null;const m=(await r.text()).match(/APP_VERSION='([^']+)'/);return m?m[1]:null}catch(e){return null}}
 async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())}
 const onLockScreen=()=>!DK&&$('#lock').style.display!=='none';
