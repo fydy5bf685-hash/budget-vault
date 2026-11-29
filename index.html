@@ -197,6 +197,8 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 :root[data-skin=friendly] button.chip{background:var(--blue);color:#fff}
 :root[data-skin=friendly] .card{border-radius:14px}
 :root[data-skin=friendly] #lock{background:light-dark(linear-gradient(180deg,#eaf3ff,#cfe2ff),linear-gradient(180deg,#16294a,#0b1424));color:var(--ink)}
+#upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;display:none;gap:10px;align-items:center;background:#1d6fd8;color:#fff;padding:8px 8px 8px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100% - 24px);font-size:14px;font-weight:600}
+#upd button{min-height:36px;background:#fff;color:#1d6fd8;border:0}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast button{min-height:34px;background:transparent;color:inherit;border-color:currentColor}
 #modal{position:fixed;inset:0;background:rgba(5,15,30,.55);display:none;place-items:center;padding:16px;z-index:10}
@@ -277,6 +279,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 </div>
 
 <input type="file" id="bkIn" accept=".json,application/json" hidden>
+<div id="upd" role="status"><span>A new version of Budget Vault is ready.</span><button type="button" id="updBtn">Refresh</button></div>
 <div id="toast" role="status"><span id="toastT"></span><button type="button" id="toastU">Undo</button></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card"><h2 id="mT">Erase everything?</h2><p>This deletes the encrypted vault and the password setup on this device. It can't be undone. Save a backup first if you might want it back.</p><div class="row"><button type="button" class="dark" id="mYes">Erase</button><button type="button" id="mNo">Cancel</button></div></div></div>
 
@@ -457,7 +460,7 @@ function vHome(){
   const cc=carCalc();
   const hello=(S.name?'Hi '+esc(S.name):'Hi there')+'. '+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   const hero=c.status==='setup'?`<div class="card hero"><p class="mute small">${hello}</p><h1 style="font-size:28px;margin:6px 0 8px">Let's build your rent fund</h1><p class="mute">Tell me your yearly rent and when it's due. I'll turn it into a simple weekly number and keep you on track.</p><p><button type="button" class="pri" data-act="tab" data-v="rent">Set up my rent goal</button></p></div>`:
-  `<div class="card hero"><div class="deco" aria-hidden="true">${decoSvg(c.frac)}</div><p class="mute small">${hello}</p><div class="herog" style="margin-top:8px">${ring(c.frac)}<div><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${c.next?Math.ceil(c.daysLeft)+' days to '+esc(c.label):'Nothing due right now'}</span></div>
+  `<div class="card hero"><div class="deco" aria-hidden="true">${decoSvg(c.frac)}</div><p class="mute small">${hello}</p><div class="herog" style="margin-top:8px">${ring(c.frac)}<div><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${c.next?(Math.ceil(c.daysLeft)===1?'1 day':Math.ceil(c.daysLeft)+' days')+' to '+esc(c.label):'Nothing due right now'}</span></div>
    <h2 class="hl">${headline(c)}</h2><div class="big num cu" data-to="${c.saved}" style="margin:8px 0 2px">${m0(c.saved)}</div>${c.next?`<div class="pbarw" role="img" aria-label="${pct(c.frac)} saved"><div class="pbar"><i data-to="${(c.frac*100).toFixed(2)}"></i>${[25,50,75,100].map(q=>`<span class="cp ${c.frac*100>=q?'on':''}" style="left:${q===100?'calc(100% - 11px)':q+'%'}">${c.frac*100>=q?'✓':''}</span>`).join('')}</div><div class="cpl"><span>Start</span><span>${m0(c.amount)}</span></div></div>`:''}<p class="mute">${c.next?`saved toward ${esc(c.label)} (${m0(c.amount)}, due ${fshort(c.due)}) · ${m0(c.remaining)} to go`:'All rent payments on your list are paid.'}</p>
    ${c.P.later.length?`<p class="mute small">Then: ${c.P.later.slice(0,2).map(x=>esc(x.label||'Rent')+' '+m0(x.amount)+' due '+fdate(pd(x.due))).join(' · ')}</p>`:''}
    <div class="kpis" style="margin-top:10px"><div class="kpi"><span>This week's target</span><b>${m0(Math.max(0,(c.status==='behind'?c.catchUp:c.perWeek)-c.thisWeek))}</b></div><div class="kpi"><span>Saved this week</span><b>${m0(c.thisWeek)}</b></div></div>${quickAdd()}</div></div></div>`;
@@ -804,6 +807,11 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.
   try{const j=JSON.parse(await f.text());const v=j&&j.vault;if(!v||v.v!==1||!v.salt||!v.pw||!v.data||!v.data.ct)throw new Error('bad');vault=v;writeVault(vault);lock();busy($('#unlockMsg'),'Backup restored. Unlock it with the master password it was made with.')}
   catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Budget Vault backup.')}});
 
+/* ================= auto-update check ================= */
+const APP_VERSION='2026-11-29.7';
+async function checkUpdate(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/APP_VERSION='([^']+)'/);if(m&&m[1]!==APP_VERSION)$('#upd').style.display='flex'}catch(e){}}
+$('#updBtn').onclick=async()=>{$('#updBtn').textContent='Updating…';try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())};
+checkUpdate();setInterval(checkUpdate,30*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 /* ================= install helpers ================= */
 const standalone=()=>!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
 let persisted=null;
