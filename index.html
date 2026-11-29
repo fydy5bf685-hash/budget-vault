@@ -248,7 +248,11 @@ function unwrap(o,k){return crypto.subtle.unwrapKey('raw',unb64(o.w),k,{name:'AE
 async function saveLocal(dirty){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DK,enc.encode(JSON.stringify(S)));vault.data={iv:b64(iv),ct:b64(ct)};vault.sync=vault.sync||{};if(dirty)vault.sync.dirty=true;writeVault(vault)}
 async function save(){if(S)S.updated=Date.now();await saveLocal(true);schedulePush()}
 async function openData(){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.data.iv)},DK,unb64(vault.data.ct));S=JSON.parse(dec.decode(pt));if(!S||S.v!==2){S=fresh();await save()}migrate(S)}
-function migrate(s){s.sync=s.sync||{token:'',owner:'',repo:'budget-vault-data'};s.del=s.del||[];s.updated=s.updated||0;return s}
+function migrate(s){s.sync=s.sync||{token:'',owner:'',repo:'budget-vault-data'};s.del=s.del||[];s.updated=s.updated||0;
+  const g=s.goal||(s.goal={start:iso(today0()),saved0:0});
+  if(!Array.isArray(g.payments)){g.payments=[];if(g.amount)g.payments.push({id:1,label:g.name||'Rent',amount:g.amount,due:g.due||defaultDue(),paid:false,fromFund:false,paidOn:null})}
+  if(!g.payments.length&&!(s.del||[]).includes(1))g.payments.push({id:1,label:'Rent',amount:null,due:defaultDue(),paid:false,fromFund:false,paidOn:null});
+  return s}
 async function decryptData(d){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},DK,unb64(d.ct));return migrate(JSON.parse(dec.decode(pt)))}
 const hasPK=()=>!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
 function why(e){const n=e&&e.name||'Error';const m={NotAllowedError:'Cancelled, or this page is not allowed to use passkeys.',SecurityError:'This page\'s address blocks passkeys.',NotSupportedError:'This browser or device doesn\'t support this kind of passkey.',InvalidStateError:'A passkey for this vault already exists on this device.'};return (m[n]||String(e&&e.message||e))+' ('+n+')'}
@@ -273,7 +277,7 @@ async function unlockBio(){const out=await prfGet(unb64(vault.bio.id),unb64(vaul
 /* ================= data model ================= */
 function defaultDue(){const t=today0();let d=new Date(t.getFullYear(),11,1);if((d-t)/DAY<60)d=new Date(t.getFullYear()+1,11,1);return iso(d)}
 function fresh(){return{v:2,nextId:100,name:'',
-  goal:{name:'Yearly rent',amount:null,due:defaultDue(),start:iso(today0()),saved0:0},
+  goal:{name:'Yearly rent',amount:null,due:defaultDue(),start:iso(today0()),saved0:0,payments:[{id:1,label:'Rent',amount:null,due:defaultDue(),paid:false,fromFund:false,paidOn:null}]},
   contribs:[],
   car:{name:'Car loan',balance:null,payment:null,apr:null,dueDay:null,original:null,paid:{},hist:[]},
   cards:[{id:1,name:'Credit card',balance:null,limit:null,apr:null,min:null,dueDay:null,plan:null,hist:[]}],
@@ -284,22 +288,29 @@ const tomb=id=>{S.del=(S.del||[]).concat(id).slice(-1000)},untomb=id=>{S.del=(S.
 
 /* ================= calculations ================= */
 const weekStart=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+function payPlan(){const g=S.goal,pays=(g.payments||[]).filter(x=>x.amount>0&&pd(x.due)).slice().sort((a,b)=>a.due.localeCompare(b.due)||a.id-b.id);
+  let pool=(g.saved0||0)+sum(S.contribs.map(c=>c.amt)),used=0;const rows=[];
+  for(const x of pays){if(x.paid){if(x.fromFund){pool-=x.amount;used+=x.amount}rows.push(Object.assign({},x,{alloc:x.amount}));continue}
+    const a=Math.max(0,Math.min(pool,x.amount));rows.push(Object.assign({},x,{alloc:a}));pool-=a}
+  const next=rows.find(x=>!x.paid)||null;const later=next?rows.filter(x=>!x.paid&&x!==next):[];const prev=next?rows.filter(x=>x.due<next.due).pop():null;
+  return{rows,next,later,prev,used,extra:Math.max(0,pool)}}
 function goalCalc(){
-  const g=S.goal,t=today0(),start=pd(g.start)||t,due=pd(g.due)||t,amount=g.amount||0;
-  const contrib=sum(S.contribs.map(c=>c.amt)),saved=(g.saved0||0)+contrib,remaining=Math.max(0,amount-saved);
+  const g=S.goal,t=today0(),P=payPlan(),nx=P.next;
+  const start0=pd(g.start)||t,start=nx&&P.prev&&pd(P.prev.due)>start0?pd(P.prev.due):start0,due=nx?pd(nx.due):t,amount=nx?nx.amount:0;
+  const contrib=sum(S.contribs.map(c=>c.amt)),saved=nx?nx.alloc:0,remaining=Math.max(0,amount-saved);
   const totalDays=Math.max(1,(due-start)/DAY),elapsed=clamp((t-start)/DAY,0,totalDays),daysLeft=Math.max(0,(due-t)/DAY);
   const weeksLeft=daysLeft/7,monthsLeft=daysLeft/30.44;
   const expected=amount*elapsed/totalDays,diff=saved-expected;
   const baseWeekly=amount/(totalDays/7);
   const perWeek=weeksLeft>=1?remaining/weeksLeft:remaining,perMonth=monthsLeft>=1?remaining/monthsLeft:remaining;
-  const weeksIn=Math.max(1,elapsed/7),pace=S.contribs.length?contrib/weeksIn:0;
+  const sinceStart=sum(S.contribs.filter(c=>{const d=pd(c.d);return d&&d>=start}).map(c=>c.amt)),weeksIn=Math.max(1,elapsed/7),pace=sinceStart>0?sinceStart/weeksIn:0;
   const projected=saved+pace*weeksLeft;
   const tol=Math.max(10,baseWeekly/7);
-  const status=!amount?'setup':remaining<=0?'done':diff>tol?'ahead':diff<-tol?'behind':'on';
+  const status=!P.rows.length?'setup':!nx?'done':remaining<=0?'funded':diff>tol?'ahead':diff<-tol?'behind':'on';
   const wk=weekStart(t),thisWeek=sum(S.contribs.filter(c=>{const d=pd(c.d);return d&&d>=wk}).map(c=>c.amt));
   let streak=0;for(let i=0;i<104;i++){const a=new Date(wk);a.setDate(a.getDate()-7*i);const b=new Date(a);b.setDate(b.getDate()+7);const s=sum(S.contribs.filter(c=>{const d=pd(c.d);return d&&d>=a&&d<b}).map(c=>c.amt));if(s>0)streak++;else if(i===0)continue;else break}
   const catchUp=status==='behind'?baseWeekly+(-diff)/4:0;
-  return{g,amount,start,due,t,saved,remaining,daysLeft,weeksLeft,monthsLeft,expected,diff,baseWeekly,perWeek,perMonth,pace,projected,status,thisWeek,streak,catchUp,frac:amount?clamp(saved/amount,0,1):0};
+  return{g,P,next:nx,label:nx?(nx.label||'Rent'):'rent',amount,start,due,t,saved,remaining,daysLeft,weeksLeft,monthsLeft,expected,diff,baseWeekly,perWeek,perMonth,pace,projected,status,thisWeek,streak,catchUp,frac:nx?(amount?clamp(saved/amount,0,1):0):1};
 }
 function carCalc(){
   const c=S.car,r=(c.apr||0)/1200,B=c.balance,P=c.payment;let n=null,interestLeft=null,payoff=null,bad=false;
@@ -330,16 +341,17 @@ function dueLabel(i){if(i.paid)return['Paid','b-green'];if(i.inDays==null)return
 function coachLine(c){
   const w=Math.floor(Date.now()/DAY/7),pick=a=>a[w%a.length];
   if(c.status==='setup')return pick(['Let\'s set your rent goal. Once it\'s in, I\'ll tell you exactly what to put aside each week.']);
-  if(c.status==='done')return'Rent is fully funded. You did that. Take a breath and enjoy it. 🎉';
+  if(c.status==='done')return'Every rent payment on your list is paid. You did that. 🎉 Add the next one in Rent goal and keep the streak going.';
+  if(c.status==='funded')return`${esc(c.label)} is fully funded, ${m0(c.amount)} ready to go. 🎉 Anything extra you save now rolls into your next payment.`;
   if(c.status==='ahead')return pick([`You're ${m0(c.diff)} ahead of schedule. That's real momentum, and December-you is already thankful.`,`Ahead by ${m0(c.diff)}. You're not just on track, you're building a cushion.`,`${m0(c.diff)} ahead. Keep this rhythm and rent day will feel easy.`]);
   if(c.status==='on')return pick([`Right on pace. ${m0(c.baseWeekly)} a week keeps you exactly where you need to be.`,`On track. Steady weeks like this are how big goals get done.`,`You're in the groove. Same again this week and you stay right on schedule.`]);
   if(!S.contribs.length)return`Every big number starts small. Put away anything this week, even $25, and the streak begins. The plan is about ${m0(c.perWeek)} a week.`;
   return pick([`You're ${m0(-c.diff)} behind, and that's totally fixable. About ${m0(c.catchUp)} a week for the next 4 weeks gets you back on track.`,`A little behind (${m0(-c.diff)}), not out. One stronger week or a quick side gig closes the gap. Check the Boost tab for ideas.`,`Off pace by ${m0(-c.diff)}. No guilt. Aim for ${m0(c.catchUp)} a week for a month and you're caught up.`]);
 }
-const statusBadge=c=>({ahead:['Ahead of schedule','b-green'],on:['On track','b-green'],behind:['Catching up','b-amber'],done:['Fully funded','b-green'],setup:['Not set up','b-blue']})[c.status];
+const statusBadge=c=>({ahead:['Ahead of schedule','b-green'],on:['On track','b-green'],behind:['Catching up','b-amber'],done:['All paid','b-green'],funded:['Fully funded','b-green'],setup:['Not set up','b-blue']})[c.status];
 
 /* ================= views ================= */
-let tab='home';const open=new Set();
+let tab='home',payArm=0;const open=new Set();
 function ring(frac){const r=62,C=2*Math.PI*r;return`<svg class="ring" viewBox="0 0 150 150" role="img" aria-label="${pct(frac)} of rent saved"><circle class="trk" cx="75" cy="75" r="${r}" fill="none" stroke-width="14"/><circle class="val" cx="75" cy="75" r="${r}" fill="none" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C*frac).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 75 75)"/><text x="75" y="72" text-anchor="middle" fill="#fff" font-size="28" font-weight="800">${pct(frac)}</text><text x="75" y="94" text-anchor="middle" fill="rgba(255,255,255,.75)" font-size="12">saved</text></svg>`}
 function gauge(u){const v=u==null?0:clamp(u,0,1),a=Math.PI*(1-v),x=75+60*Math.cos(a),y=78-60*Math.sin(a);const col=u==null?'var(--line)':u<.3?'var(--green)':u<.5?'var(--amber)':'var(--red)';
   return`<svg class="gauge" viewBox="0 0 150 86" role="img" aria-label="Credit used ${u==null?'unknown':pct(u)}"><path d="M15 78a60 60 0 0 1 120 0" fill="none" stroke="var(--line)" stroke-width="12" stroke-linecap="round"/>${v>0?`<path d="M15 78A60 60 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round"/>`:''}<text x="75" y="72" text-anchor="middle" fill="var(--ink)" font-size="22" font-weight="800">${u==null?'—':pct(u)}</text></svg>`}
@@ -356,8 +368,9 @@ function vHome(){
   const cc=carCalc();
   const hello=(S.name?'Hi '+esc(S.name):'Hi there')+'. '+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   const hero=c.status==='setup'?`<div class="card hero pop"><p class="mute small">${hello}</p><h1 style="font-size:28px;margin:6px 0 8px">Let's build your rent fund</h1><p class="mute">Tell me your yearly rent and when it's due. I'll turn it into a simple weekly number and keep you on track.</p><p><button type="button" class="pri" data-act="tab" data-v="rent">Set up my rent goal</button></p></div>`:
-  `<div class="card hero pop"><p class="mute small">${hello}</p><div class="herog" style="margin-top:8px">${ring(c.frac)}<div><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${Math.ceil(c.daysLeft)} days to ${esc(S.goal.name||'rent')}</span></div>
-   <div class="big num" style="margin:8px 0 2px">${m0(c.saved)}</div><p class="mute">saved of ${m0(c.amount)} · ${m0(c.remaining)} to go</p>
+  `<div class="card hero pop"><p class="mute small">${hello}</p><div class="herog" style="margin-top:8px">${ring(c.frac)}<div><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${c.next?Math.ceil(c.daysLeft)+' days to '+esc(c.label):'Nothing due right now'}</span></div>
+   <div class="big num" style="margin:8px 0 2px">${m0(c.saved)}</div><p class="mute">${c.next?`saved toward ${esc(c.label)} (${m0(c.amount)}, due ${fshort(c.due)}) · ${m0(c.remaining)} to go`:'All rent payments on your list are paid.'}</p>
+   ${c.P.later.length?`<p class="mute small">Then: ${c.P.later.slice(0,2).map(x=>esc(x.label||'Rent')+' '+m0(x.amount)+' due '+fdate(pd(x.due))).join(' · ')}</p>`:''}
    <div class="kpis" style="margin-top:10px"><div class="kpi"><span>This week's target</span><b>${m0(Math.max(0,(c.status==='behind'?c.catchUp:c.perWeek)-c.thisWeek))}</b></div><div class="kpi"><span>Saved this week</span><b>${m0(c.thisWeek)}</b></div></div>${quickAdd()}</div></div></div>`;
   const coach=`<div class="card coach ${c.status==='behind'?'amber':''}">${ico(c.status==='behind'?'alert':'other',c.status==='behind'?'amber':'green')}<div><h3>${c.streak>1?c.streak+'-week streak':'Your coach'}</h3><p>${coachLine(c)}</p></div></div>`;
   const month=`<div class="card"><div class="ch"><h2>This month's bills</h2><button type="button" class="ghost" data-act="tab" data-v="bills">See all</button></div>
@@ -372,11 +385,21 @@ function vHome(){
 
 function vRent(){
   const c=goalCalc(),g=S.goal,[sb,sc]=statusBadge(c);
-  const setup=`<div class="card"><div class="ch">${ico('home','green')}<h2>Rent goal settings</h2>${c.status!=='setup'?editBtn('goal'):''}</div>
-   ${(c.status==='setup'||open.has('goal'))?`<div class="form2">${fld('Goal name','goal.name',g.name,'s','Yearly rent')}${fld('Amount due ($)','goal.amount',g.amount,'n','15000')}${fld('Due date','goal.due',g.due,'d')}${fld('Started saving on','goal.start',g.start,'d')}${fld('Already saved ($)','goal.saved0',g.saved0||'','n','0')}${fld('Your first name (optional)','name',S.name,'s','')}</div><p class="small mute">Changes save as soon as you leave a field.</p>`
-   :`<p class="small mute">${esc(g.name)}: ${m0(c.amount)} due ${fdate(c.due)}. Counting from ${fdate(c.start)}${g.saved0?`, with ${m0(g.saved0)} already saved`:''}.</p>`}</div>`;
-  if(c.status==='setup')return`<div class="grid g2"><div class="grid">${setup}</div><div class="card coach">${ico('other','green')}<div><h3>How this works</h3><p>Enter your rent amount and due date. I'll work out a weekly and monthly number, show whether you're ahead or behind, and cheer you on every time you put money aside.</p></div></div></div>`;
-  const plan=`<div class="card hero"><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${Math.ceil(c.weeksLeft)} weeks left · due ${fdate(c.due)}</span></div>
+  const raw=g.payments||[],needEdit=open.has('pays')||!raw.length||raw.some(x=>!(x.amount>0)||!pd(x.due));
+  const prow=x=>{const st=x.paid?[`Paid${x.paidOn?' '+fshort(pd(x.paidOn)):''}${x.fromFund?' from fund':''}`,'b-green']:x===c.next?[x.alloc>=x.amount?'Fully funded':'Up next · '+pct(x.alloc/x.amount)+' saved','b-amber']:[x.alloc>=x.amount?'Fully funded':'Later','b-blue'];
+    return`<div class="li">${ico(x.paid?'other':'home',x.paid?'green':'blue')}<div><b>${esc(x.label||'Rent')}</b> <span class="num">${m0(x.amount)}</span><div class="tiny mute">Due ${fdate(pd(x.due))}</div><span class="badge ${st[1]}" style="margin-top:4px">${st[0]}</span></div>
+     <div>${x.paid?`<button type="button" class="ghost" data-act="payundo" data-id="${x.id}">Undo</button>`:payArm===x.id?'':`<button type="button" data-act="payarm" data-id="${x.id}">Mark paid</button>`}</div>
+     ${!x.paid&&payArm===x.id?`<div style="grid-column:1/-1"><p class="small" style="margin:4px 0 8px">Where did the ${m0(x.amount)} come from?</p><div class="row"><button type="button" class="pri" data-act="paydone" data-id="${x.id}" data-f2="1">My rent fund here</button><button type="button" data-act="paydone" data-id="${x.id}" data-f2="0">Other money</button><button type="button" class="ghost" data-act="payarm" data-id="0">Cancel</button></div><p class="tiny mute">"My rent fund" subtracts it from what you've saved in this app. "Other money" leaves your saved balance alone.</p></div>`:''}</div>`};
+  const sched=`<div class="card"><div class="ch">${ico('home','green')}<h2>Rent payments</h2>${raw.length?editBtn('pays'):''}</div>
+   ${c.P.rows.length?`<div class="list">${c.P.rows.map(prow).join('')}</div>`:'<p class="small mute">Add each rent payment: the amount and the date it\'s due. Paying in parts? Add one line per part.</p>'}
+   ${needEdit?`<div class="edit">${raw.map(x=>`<div class="form3" style="padding-bottom:8px">${fld('Payment name','pays.'+x.id+'.label',x.label,'s','Rent part 2')}${fld('Amount ($)','pays.'+x.id+'.amount',x.amount,'n','10000')}${fld('Due date','pays.'+x.id+'.due',x.due,'d')}<div style="align-self:end"><button type="button" class="ghost danger" data-act="delpayment" data-id="${x.id}">Remove</button></div></div>`).join('')}<p class="tiny mute">Changes save as soon as you leave a field.</p></div>`:''}
+   <div class="row" style="margin-top:8px"><button type="button" data-act="addpayment">+ Add a payment</button></div></div>`;
+  const setup=`<div class="card"><div class="ch">${ico('other','blue')}<h2>Rent fund settings</h2>${editBtn('goal')}</div>
+   ${open.has('goal')?`<div class="form2">${fld('Started saving on','goal.start',g.start,'d')}${fld('Already saved ($)','goal.saved0',g.saved0||'','n','0')}${fld('Your first name (optional)','name',S.name,'s','')}</div><p class="small mute">Changes save as soon as you leave a field.</p>`
+   :`<p class="small mute">Counting from ${fdate(pd(g.start))}${g.saved0?`, with ${m0(g.saved0)} already saved`:''}. Deposits go toward the next unpaid payment first.</p>`}</div>`;
+  if(c.status==='setup')return`<div class="grid g2"><div class="grid">${sched}</div><div class="card coach">${ico('other','green')}<div><h3>How this works</h3><p>Add your rent payment, or each part if you split it. I'll focus on the next one, work out a weekly and monthly number, show whether you're ahead or behind, and cheer you on every time you put money aside.</p></div></div></div>`;
+  if(c.status==='done')return`<div class="grid g2"><div class="grid">${sched}</div><div class="grid"><div class="card coach">${ico('other','green')}<div><h3>All paid 🎉</h3><p>${coachLine(c)}</p></div></div>${setup}</div></div>`;
+  const plan=`<div class="card hero"><div class="row"><span class="badge ${sc}">${sb}</span><span class="mute small">${esc(c.label)} · ${m0(c.amount)} due ${fdate(c.due)} · ${Math.ceil(c.weeksLeft)===1?'1 week':Math.ceil(c.weeksLeft)+' weeks'} left</span></div>
    <div class="herog" style="margin-top:10px">${ring(c.frac)}<div><div class="big num">${m0(c.remaining)}</div><p class="mute">left to save</p>
    <div class="kpis" style="margin-top:10px"><div class="kpi"><span>Per week</span><b>${m0(c.perWeek)}</b></div><div class="kpi"><span>Per month</span><b>${m0(c.perMonth)}</b></div><div class="kpi"><span>Per paycheck (every 2 wks)</span><b>${m0(c.perWeek*2)}</b></div><div class="kpi"><span>${c.diff>=0?'Ahead by':'Behind by'}</span><b>${m0(Math.abs(c.diff))}</b></div></div></div></div></div>`;
   const add=`<form class="card" id="cForm"><div class="ch">${ico('other','green')}<h2>Put money aside</h2></div>
@@ -392,7 +415,7 @@ function vRent(){
   const ms=`<div class="card"><div class="ch"><h3>Milestones</h3></div><div class="milestones">${[.25,.5,.75,1].map(f=>`<div class="ms ${c.frac>=f?'on':''}"><b>${f*100}%</b>${m0(c.amount*f)}</div>`).join('')}</div></div>`;
   const hist=S.contribs.slice().sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id);
   const log=`<div class="card"><div class="ch"><h3>Deposits</h3><span class="mute small">${c.streak?c.streak+'-week streak':''}</span></div>${hist.length?`<div class="list">${hist.slice(0,open.has('allc')?999:8).map(h=>`<div class="li">${ico(h.amt<0?'alert':'other',h.amt<0?'amber':'green')}<div><b class="num">${h.amt<0?'−':'+'}${m2(Math.abs(h.amt))}</b><div class="tiny mute">${fdate(pd(h.d))} · ${esc(h.src||'')}</div></div><button type="button" class="ghost danger" data-act="delc" data-id="${+h.id}" aria-label="Delete deposit">Delete</button></div>`).join('')}</div>${hist.length>8?`<button type="button" class="ghost" data-act="edit" data-v="allc">${open.has('allc')?'Show less':'Show all '+hist.length}</button>`:''}`:'<p class="mute small">No deposits yet. Your first one starts the streak.</p>'}</div>`;
-  return`<div class="grid g2"><div class="grid">${plan}${chart}</div><div class="grid">${add}${whatif}${ms}${log}${setup}</div></div>`;
+  return`<div class="grid g2"><div class="grid">${plan}${sched}${chart}</div><div class="grid">${add}${whatif}${ms}${log}${setup}</div></div>`;
 }
 function whatIf(){const c=goalCalc(),o=$('#wiOut');if(!o)return;const a=num($('#wi1').value),b=num($('#wi2').value);let h='';
   if(a!=null){const rem=Math.max(0,c.remaining-a),wl=Math.max(1,c.weeksLeft-1),need=rem/wl,dd=c.diff+a-c.baseWeekly*0;
@@ -508,8 +531,9 @@ function drawGoal(){const s=$('#gfig svg');if(!s||!S)return;const W=s.clientWidt
   months.forEach((d,i)=>{if(i%every===0)o+=`<text class="tick" x="${X(d.getTime())}" y="${H-7}" text-anchor="middle">${d.toLocaleString('en-US',{month:'short'})}${d.getMonth()===0?" '"+String(d.getFullYear()).slice(2):''}</text>`});
   o+=`<line class="goalln" x1="${pl}" x2="${W-pr}" y1="${Y(c.amount)}" y2="${Y(c.amount)}"/><text class="lbl" x="${W-pr}" y="${Y(c.amount)-6}" text-anchor="end">Goal ${m0(c.amount)}</text>`;
   o+=`<line class="track" x1="${X(t0)}" y1="${Y(0)}" x2="${X(t1)}" y2="${Y(c.amount)}"/>`;
-  const pts=[[t0,S.goal.saved0||0]];let run=S.goal.saved0||0;
-  for(const k of S.contribs.slice().sort((a,b)=>a.d.localeCompare(b.d))){const t=clamp(pd(k.d).getTime(),t0,now);pts.push([t,run]);run+=k.amt;pts.push([t,run])}
+  let run=(S.goal.saved0||0)-c.P.used;const later=[];for(const k of S.contribs.slice().sort((a,b)=>a.d.localeCompare(b.d))){if(pd(k.d).getTime()<t0)run+=k.amt;else later.push(k)}
+  run=Math.max(0,run);const pts=[[t0,run]];
+  for(const k of later){const t=clamp(pd(k.d).getTime(),t0,now);pts.push([t,Math.max(0,run)]);run+=k.amt;pts.push([t,Math.max(0,run)])}
   pts.push([clamp(now,t0,t1),run]);
   const line=pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
   o+=`<path class="area" d="${line}L${X(pts[pts.length-1][0]).toFixed(1)} ${Y(0)}L${X(t0)} ${Y(0)}Z"/><path class="saved" d="${line}"/>`;
@@ -537,6 +561,7 @@ function setField(path,raw,t){
   const p=path.split('.');
   open.add(p[0]==='cards'?'card'+p[1]:p[0]==='name'?'goal':p[0]);
   if(p[0]==='name'){S.name=v||'';return}
+  if(p[0]==='pays'){const it=(S.goal.payments||[]).find(x=>String(x.id)===p[1]);if(it&&!(t==='s'&&v==null)&&!(t==='d'&&!v))it[p[2]]=v;return}
   if(p[0]==='cards'||p[0]==='bills'){const it=S[p[0]].find(x=>String(x.id)===p[1]);if(it)it[p[2]]=v==null&&t==='s'?it[p[2]]:v;return}
   if(p[0]==='goal'&&t==='d'&&!v)return;
   if(p[0]==='goal'&&p[1]==='saved0')v=v||0;
@@ -565,7 +590,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   if(a==='useCloud'){if(!lastRemote||!lastRemote.obj)return;await adoptRemote(lastRemote.obj,lastRemote.sha);lock();busy($('#unlockMsg'),'Switched to your synced vault. Unlock it with that vault\'s master password, then set up Face ID / Touch ID again.');return}
   if(a==='useLocal'){const cfg=syncCfg();if(!cfg||!lastRemote)return;setSync('busy');try{const p=await remotePut(cfg,packRemote(),lastRemote.sha);if(p.conflict)throw new Error('The synced copy just changed. Tap Sync now and choose again.');Object.assign(vault.sync,{sha:p.sha,remoteUpdated:S.updated,dirty:false});writeVault(vault);setSync('ok')}catch(err){setSync('err',err.message)}return}
   if(a==='edit'){const k=b.dataset.v;open.has(k)?open.delete(k):open.add(k);render();return}
-  if(a==='quick'){if(goalCalc().status==='setup'){tab='rent';render();return}await addContrib(+b.dataset.v);return}
+  if(a==='quick'){const st=goalCalc().status;if(st==='setup'||st==='done'){tab='rent';render();return}await addContrib(+b.dataset.v);return}
   if(a==='withdraw'){const v=num($('#cAmt').value);if(!(v>0)){const mm=$('#cMsg');mm.className='msg err';mm.textContent='Type the amount you took out first, then tap this again.';return}await addContrib(-v,$('#cDate').value,'Other');return}
   if(a==='delc'){const it=S.contribs.find(x=>x.id===id);S.contribs=S.contribs.filter(x=>x.id!==id);tomb(id);await commit();toast('Deposit deleted.',()=>{S.contribs.push(it);untomb(id)});return}
   if(a==='delx'){const it=S.extras.find(x=>x.id===id);S.extras=S.extras.filter(x=>x.id!==id);tomb(id);await commit();toast('Deleted.',()=>{S.extras.push(it);untomb(id)});return}
@@ -578,6 +603,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   if(a==='cardpay'){const x=S.cards.find(y=>y.id===id);if(!x)return;const v=num($('#pay'+id).value)??(x.plan||x.min);if(!(v>0)){$('#pay'+id).focus();return}
     const h={id:nid(),d:iso(today0()),amt:Math.round(v*100)/100};x.hist.push(h);if(x.balance!=null)x.balance=Math.max(0,Math.round((x.balance-h.amt)*100)/100);await commit();toast(`${m2(h.amt)} payment recorded. Nice work.`);return}
   if(a==='delpay'){const x=S.cards.find(y=>y.id===id),hid=+b.dataset.h;if(!x)return;const h=x.hist.find(y=>y.id===hid);if(!h)return;x.hist=x.hist.filter(y=>y.id!==hid);tomb(hid);if(x.balance!=null)x.balance=Math.round((x.balance+h.amt)*100)/100;await commit();return}
+  if(a==='payarm'){payArm=id;render();return}
+  if(a==='paydone'){const x=(S.goal.payments||[]).find(y=>y.id===id);if(!x)return;x.paid=true;x.fromFund=b.dataset.f2==='1';x.paidOn=iso(today0());payArm=0;await commit();toast(`${x.label||'Rent'} marked paid. That's a big one. 🎉`,()=>{x.paid=false;x.fromFund=false;x.paidOn=null});return}
+  if(a==='payundo'){const x=(S.goal.payments||[]).find(y=>y.id===id);if(!x)return;x.paid=false;x.fromFund=false;x.paidOn=null;await commit();return}
+  if(a==='addpayment'){const ps=S.goal.payments||(S.goal.payments=[]);const lastDue=ps.map(x=>x.due).filter(Boolean).sort().pop();ps.push({id:nid(),label:'Rent part '+(ps.length+1),amount:null,due:lastDue||defaultDue(),paid:false,fromFund:false,paidOn:null});open.add('pays');await commit();return}
+  if(a==='delpayment'){const ps=S.goal.payments||[];const i=ps.findIndex(x=>x.id===id);if(i<0)return;const it=ps.splice(i,1)[0];tomb(id);await commit();toast('Payment removed.',()=>{ps.splice(i,0,it);untomb(id)});return}
   if(a==='addbill'){S.bills.push({id:nid(),name:'New bill',kind:'other',amount:null,dueDay:null,paid:{}});open.add('bills');await commit();return}
   if(a==='addcard'){const c={id:nid(),name:'Credit card '+(S.cards.length+1),balance:null,limit:null,apr:null,min:null,dueDay:null,plan:null,hist:[]};S.cards.push(c);open.add('card'+c.id);await commit();return}
   if(a==='delbill'){const i=S.bills.findIndex(x=>x.id===id);if(i<0)return;const it=S.bills.splice(i,1)[0];tomb(id);await commit();toast('Bill removed.',()=>{S.bills.splice(i,0,it);untomb(id)});return}
@@ -607,7 +637,7 @@ async function remotePut(cfg,obj,sha,keepalive){const body={message:'Budget Vaul
 function mergeS(a,b){const[n,o]=(a.updated||0)>=(b.updated||0)?[a,b]:[b,a];const out=JSON.parse(JSON.stringify(n));
   const del=new Set([...(a.del||[]),...(b.del||[])]);out.del=[...del].slice(-1000);
   const mArr=(x,y)=>{const m=new Map();for(const it of [...(y||[]),...(x||[])])if(it&&it.id!=null&&!del.has(it.id))m.set(it.id,JSON.parse(JSON.stringify(it)));return[...m.values()]};
-  out.contribs=mArr(n.contribs,o.contribs);out.extras=mArr(n.extras,o.extras);out.bills=mArr(n.bills,o.bills);
+  out.contribs=mArr(n.contribs,o.contribs);out.goal=out.goal||{};out.goal.payments=mArr(n.goal&&n.goal.payments,o.goal&&o.goal.payments);out.extras=mArr(n.extras,o.extras);out.bills=mArr(n.bills,o.bills);
   out.cards=mArr(n.cards,o.cards).map(c=>{const nc=(n.cards||[]).find(z=>z.id===c.id),oc=(o.cards||[]).find(z=>z.id===c.id);c.hist=mArr(nc&&nc.hist,oc&&oc.hist);return c});
   return out}
 async function syncNow(why){const cfg=syncCfg();if(!cfg||!DK)return;if(syncing){syncAgain=true;return}syncing=true;clearTimeout(pushTimer);setSync('busy');
