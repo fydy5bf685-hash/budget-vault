@@ -1,6 +1,6 @@
 // Budget Vault offline support. Caches only the app's own files, never your data.
 // Network first, so updates you upload show up right away; the cache is used when offline.
-const CACHE = 'budget-vault-v1';
+const CACHE = 'budget-vault-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
