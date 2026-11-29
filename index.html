@@ -123,6 +123,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 @media(max-width:600px){.sec dl{grid-template-columns:minmax(0,1fr);gap:0}.sec dd{margin-bottom:10px}}
 .cipher{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;color:var(--mute)}
 .btnlike{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+  .sdot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.35);display:inline-block;flex:none}.sdot.ok{background:#34d399}.sdot.busy{background:#f6b54a}.sdot.err,.sdot.mismatch{background:#ff8a8f}.sdot.offline{background:#9aa6ba}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast button{min-height:34px;background:transparent;color:inherit;border-color:currentColor}
 #modal{position:fixed;inset:0;background:rgba(5,15,30,.55);display:none;place-items:center;padding:16px;z-index:10}
@@ -155,6 +156,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <input id="pw2" type="password" autocomplete="new-password" required>
       <button class="pri" type="submit">Create vault</button>
       <p class="small mute" style="margin-top:14px">Already have a backup file? <label for="bkIn" style="display:inline;color:var(--blue);font-size:14px;cursor:pointer;text-decoration:underline">Restore it instead</label></p>
+      <p class="small mute" style="margin-top:6px">Use Budget Vault on another device? <button type="button" class="ghost" data-act="showConnect" style="min-height:0;padding:0;font-size:14px;text-decoration:underline">Use my synced vault</button></p>
       <div class="msg" id="setupMsg" role="status"></div>
     </form>
 
@@ -165,6 +167,18 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
       <button class="pri" type="submit">Unlock</button>
       <button type="button" id="bioBtn" hidden>Unlock with Face ID / Touch ID</button>
       <div class="msg" id="unlockMsg" role="status"></div>
+      <p class="small mute" style="margin-top:6px;text-align:center"><button type="button" class="ghost" data-act="showConnect" style="min-height:0;padding:0;font-size:14px;text-decoration:underline">Switch to my synced vault</button></p>
+    </form>
+
+    <form id="connectForm" hidden>
+      <h2>Use your synced vault</h2>
+      <p class="small mute">Paste the GitHub access key you made for Budget Vault. This replaces any vault already on this device with the one from your other device. Then unlock it with that vault's master password.</p>
+      <label for="ckTok">GitHub access key</label>
+      <input id="ckTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
+      <details style="margin-top:8px"><summary class="small mute">GitHub username and repository</summary><div class="form2"><div><label for="ckOwner">Username</label><input id="ckOwner" autocapitalize="off" spellcheck="false"></div><div><label for="ckRepo">Repository</label><input id="ckRepo" value="budget-vault-data" autocapitalize="off" spellcheck="false"></div></div></details>
+      <button class="pri" type="submit">Download my vault</button>
+      <button type="button" data-act="hideConnect">Cancel</button>
+      <div class="msg" id="connectMsg" role="status"></div>
     </form>
   </div>
 </section>
@@ -172,7 +186,7 @@ svg .dot{fill:var(--green);stroke:var(--card);stroke-width:2}
 <div id="app">
   <header class="hdr">
     <div class="hwrap">
-      <div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" fill="#4fb3e8"/><circle cx="100" cy="100" r="62" fill="#fff"/><rect x="80" y="96" width="40" height="30" rx="6" fill="#10223a"/><path d="M88 96v-10a12 12 0 0 1 24 0v10" fill="none" stroke="#10223a" stroke-width="7"/></svg>Budget Vault</div>
+      <div class="brand"><span id="syncDot" class="sdot" title="Sync" aria-hidden="true"></span><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" fill="#4fb3e8"/><circle cx="100" cy="100" r="62" fill="#fff"/><rect x="80" y="96" width="40" height="30" rx="6" fill="#10223a"/><path d="M88 96v-10a12 12 0 0 1 24 0v10" fill="none" stroke="#10223a" stroke-width="7"/></svg>Budget Vault</div>
       <nav class="nav" id="nav" aria-label="Sections">
         <button type="button" data-act="tab" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
         <button type="button" data-act="tab" data-v="rent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Rent goal</button>
@@ -231,8 +245,11 @@ let vault=readVault(),DK=null,S=null;
 async function kek(pw,salt,iter){const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['wrapKey','unwrapKey'])}
 async function wrap(k){const iv=rnd(12);return{iv:b64(iv),w:b64(await crypto.subtle.wrapKey('raw',DK,k,{name:'AES-GCM',iv}))}}
 function unwrap(o,k){return crypto.subtle.unwrapKey('raw',unb64(o.w),k,{name:'AES-GCM',iv:unb64(o.iv)},{name:'AES-GCM',length:256},true,['encrypt','decrypt'])}
-async function save(){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DK,enc.encode(JSON.stringify(S)));vault.data={iv:b64(iv),ct:b64(ct)};writeVault(vault)}
-async function openData(){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.data.iv)},DK,unb64(vault.data.ct));S=JSON.parse(dec.decode(pt));if(!S||S.v!==2){S=fresh();await save()}}
+async function saveLocal(dirty){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DK,enc.encode(JSON.stringify(S)));vault.data={iv:b64(iv),ct:b64(ct)};vault.sync=vault.sync||{};if(dirty)vault.sync.dirty=true;writeVault(vault)}
+async function save(){if(S)S.updated=Date.now();await saveLocal(true);schedulePush()}
+async function openData(){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.data.iv)},DK,unb64(vault.data.ct));S=JSON.parse(dec.decode(pt));if(!S||S.v!==2){S=fresh();await save()}migrate(S)}
+function migrate(s){s.sync=s.sync||{token:'',owner:'',repo:'budget-vault-data'};s.del=s.del||[];s.updated=s.updated||0;return s}
+async function decryptData(d){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},DK,unb64(d.ct));return migrate(JSON.parse(dec.decode(pt)))}
 const hasPK=()=>!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
 function why(e){const n=e&&e.name||'Error';const m={NotAllowedError:'Cancelled, or this page is not allowed to use passkeys.',SecurityError:'This page\'s address blocks passkeys.',NotSupportedError:'This browser or device doesn\'t support this kind of passkey.',InvalidStateError:'A passkey for this vault already exists on this device.'};return (m[n]||String(e&&e.message||e))+' ('+n+')'}
 async function prfGet(id,salt){const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id}],userVerification:'required',timeout:60000,extensions:{prf:{eval:{first:salt}}}}});const r=a.getClientExtensionResults();return r.prf&&r.prf.results&&r.prf.results.first}
@@ -261,8 +278,9 @@ function fresh(){return{v:2,nextId:100,name:'',
   car:{name:'Car loan',balance:null,payment:null,apr:null,dueDay:null,original:null,paid:{},hist:[]},
   cards:[{id:1,name:'Credit card',balance:null,limit:null,apr:null,min:null,dueDay:null,plan:null,hist:[]}],
   bills:[{id:2,name:'Cell phone',kind:'phone',amount:null,dueDay:null,paid:{}},{id:3,name:'Electric / gas',kind:'power',amount:null,dueDay:null,paid:{}},{id:4,name:'Water',kind:'water',amount:null,dueDay:null,paid:{}},{id:5,name:'Internet',kind:'wifi',amount:null,dueDay:null,paid:{}},{id:6,name:'Car insurance',kind:'shield',amount:null,dueDay:null,paid:{}}],
-  extras:[],ui:{}}}
-const nid=()=>S.nextId++;
+  extras:[],ui:{},sync:{token:'',owner:'',repo:'budget-vault-data'},del:[],updated:0}}
+const nid=()=>Date.now()*1000+Math.floor(Math.random()*1000);
+const tomb=id=>{S.del=(S.del||[]).concat(id).slice(-1000)},untomb=id=>{S.del=(S.del||[]).filter(x=>x!==id)};
 
 /* ================= calculations ================= */
 const weekStart=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
@@ -453,13 +471,24 @@ function vBoost(){
 
 function vSettings(){
   const c=vault.data?vault.data.ct:'';
-  const rows=[['Encryption','AES-256-GCM. The key comes from your password (PBKDF2, 600,000 rounds).'],['Saved where',storageOK?'Encrypted, on this device only.':'This page can\'t save here. The data disappears when you close it.'],['Face ID / Touch ID',vault.bio?'On. The key is protected by Face ID / Touch ID.':'Off.'],['Last Face ID test',vault.bioTest||'Not tried yet.'],['Running as',standalone()?'Installed app.':'Browser tab. Add it to your Home Screen or Dock so the browser doesn\'t clear the data.'],['Keep data',persisted===true?'This device agreed to keep the data.':persisted===false?'Not guaranteed. Opening it from the app icon helps.':'Checking…'],['Auto-lock','After 5 minutes idle, or 1 minute in the background.'],['What\'s stored',null]];
-  return`<div class="grid g2 sec"><div class="card"><div class="ch">${ico('shield','green')}<h2>Security</h2></div><dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]==null?`<span class="cipher">${esc(c.slice(0,64))}…</span><br><span class="tiny mute">This scrambled text is all that gets saved (${(c.length/1024).toFixed(1)} KB).</span>`:esc(r[1])}</dd>`).join('')}</dl>
-   <div class="row">${vault.bio?'<button type="button" data-act="bioOff">Turn off Face ID / Touch ID</button>':'<button type="button" data-act="bioSet">Set up Face ID / Touch ID</button>'}<button type="button" data-act="lock">Lock now</button></div><div class="msg ${/^Success/.test(bioNote)||!bioNote?'':'err'}" role="status">${esc(bioNote)}</div></div>
+  const rows=[['Encryption','AES-256-GCM. The key comes from your password (PBKDF2, 600,000 rounds).'],['Saved where',!storageOK?'This page can\'t save here. The data disappears when you close it.':syncCfg()?'Encrypted on this device, plus an encrypted copy in your private GitHub repository for syncing.':'Encrypted, on this device only.'],['Face ID / Touch ID',vault.bio?'On. The key is protected by Face ID / Touch ID.':'Off.'],['Last Face ID test',vault.bioTest||'Not tried yet.'],['Running as',standalone()?'Installed app.':'Browser tab. Add it to your Home Screen or Dock so the browser doesn\'t clear the data.'],['Keep data',persisted===true?'This device agreed to keep the data.':persisted===false?'Not guaranteed. Opening it from the app icon helps.':'Checking…'],['Auto-lock','After 5 minutes idle, or 1 minute in the background.'],['What\'s stored',null]];
+  return`<div class="grid g2 sec"><div class="grid">${syncCard()}<div class="card"><div class="ch">${ico('shield','green')}<h2>Security</h2></div><dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]==null?`<span class="cipher">${esc(c.slice(0,64))}…</span><br><span class="tiny mute">This scrambled text is all that gets saved (${(c.length/1024).toFixed(1)} KB).</span>`:esc(r[1])}</dd>`).join('')}</dl>
+   <div class="row">${vault.bio?'<button type="button" data-act="bioOff">Turn off Face ID / Touch ID</button>':'<button type="button" data-act="bioSet">Set up Face ID / Touch ID</button>'}<button type="button" data-act="lock">Lock now</button></div><div class="msg ${/^Success/.test(bioNote)||!bioNote?'':'err'}" role="status">${esc(bioNote)}</div></div></div>
    <div class="grid"><div class="card"><div class="ch">${ico('other','blue')}<h2>Encrypted backup</h2></div><p class="small mute">Scrambled the same way as the vault, so it only opens with your master password. Save it to iCloud Drive, then restore it on your other device.</p><div class="row"><button type="button" data-act="bkOut">Save a backup</button><label class="btnlike" for="bkIn">Restore from backup</label></div><div class="msg" id="bkMsg" role="status"></div></div>
    <div class="card"><div class="ch">${ico('alert','amber')}<h2>Start over</h2></div><p class="small mute">Erase this device's vault. Your other devices aren't affected.</p><button type="button" class="danger" data-act="wipe">Erase everything</button></div></div></div>`;
 }
 
+function syncCard(){const c=syncCfg();
+  if(c)return`<div class="card"><div class="ch">${ico('wifi','green')}<h2>Sync</h2></div><div id="syncStatus">${syncStatusHtml()}</div>
+   <p class="small mute" style="margin-top:8px">On: changes save to your private <b>${esc(c.owner)}/${esc(c.repo)}</b> repository, encrypted, and show up on your other devices.</p>
+   <div class="row"><button type="button" data-act="syncNowBtn">Sync now</button><button type="button" class="ghost danger" data-act="syncOff">Turn off sync</button></div>
+   <p class="tiny mute">Other device: on its lock screen, tap "Switch to my synced vault" and paste the same key.</p></div>`;
+  return`<div class="card"><div class="ch">${ico('wifi','blue')}<h2>Sync your devices</h2></div>
+   <p class="small mute">Keeps your iPhone and Mac up to date automatically. Only the encrypted vault is uploaded, to your private GitHub repository.</p>
+   <ol class="small" style="padding-left:20px;margin:8px 0"><li>Make a GitHub access key for the <b>budget-vault-data</b> repository with <b>Contents: Read and write</b>.</li><li>Paste it here and tap Turn on sync.</li></ol>
+   <label for="skTok">GitHub access key</label><input id="skTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+   <details style="margin-top:8px"><summary class="small mute">GitHub username and repository</summary><div class="form2"><div><label for="skOwner">Username</label><input id="skOwner" value="${esc(OWNER_GUESS)}" autocapitalize="off" spellcheck="false"></div><div><label for="skRepo">Repository</label><input id="skRepo" value="budget-vault-data" autocapitalize="off" spellcheck="false"></div></div></details>
+   <p><button type="button" class="pri" data-act="syncConnect">Turn on sync</button></p><div class="msg" id="skMsg" role="status"></div></div>`}
 const VIEWS={home:vHome,rent:vRent,bills:vBills,extras:vExtras,boost:vBoost,settings:vSettings};
 const gRO=new ResizeObserver(()=>drawGoal());
 function render(){if(!S)return;
@@ -502,7 +531,7 @@ async function commit(){await save();render()}
 function milestoneMsg(before,after,amount){for(const f of [1,.75,.5,.25])if(before<amount*f&&after>=amount*f)return f===1?'🎉 Goal reached! Rent is fully funded.':`🎉 ${f*100}% milestone! ${m0(amount*f)} saved.`;return null}
 async function addContrib(amt,d,src){const c0=goalCalc();const it={id:nid(),d:d||iso(today0()),amt:Math.round(amt*100)/100,src:src||'Paycheck'};S.contribs.push(it);await commit();
   const c=goalCalc(),ms=c.amount?milestoneMsg(c0.saved,c.saved,c.amount):null;
-  toast(ms||(amt>0?`+${m2(amt)} saved. ${m0(c.remaining)} to go${c.weeksLeft>=1?`, about ${m0(c.perWeek)}/week`:''}.`:`${m2(-amt)} taken out. Still ${m0(c.remaining)} to go.`),()=>{S.contribs=S.contribs.filter(x=>x!==it)})}
+  toast(ms||(amt>0?`+${m2(amt)} saved. ${m0(c.remaining)} to go${c.weeksLeft>=1?`, about ${m0(c.perWeek)}/week`:''}.`:`${m2(-amt)} taken out. Still ${m0(c.remaining)} to go.`),()=>{S.contribs=S.contribs.filter(x=>x!==it);tomb(it.id)})}
 function setField(path,raw,t){
   let v=t==='s'?String(raw).trim().slice(0,40):t==='d'?(pd(raw)?raw:null):t==='i'?(num(raw)==null?null:clamp(Math.round(num(raw)),1,31)):num(raw);
   const p=path.split('.');
@@ -518,18 +547,28 @@ $('#view').addEventListener('input',e=>{if(e.target.id==='wi1'||e.target.id==='w
 $('#view').addEventListener('submit',async e=>{e.preventDefault();if(!S)return;
   if(e.target.id==='cForm'){const a=num($('#cAmt').value),m=$('#cMsg');if(!(a>0)){m.className='msg err';m.textContent='Enter an amount above zero.';return}await addContrib(a,$('#cDate').value,$('#cSrc').value)}
   if(e.target.id==='xForm'){const a=num($('#xAmt').value),n=$('#xName').value.trim(),m=$('#xMsg');if(!(a>0)||!n){m.className='msg err';m.textContent='Add a name and an amount.';return}
-    const it={id:nid(),d:$('#xDate').value||iso(today0()),name:n.slice(0,50),amt:Math.round(a*100)/100,cat:$('#xCat').value,note:$('#xNote').value.trim().slice(0,80)};S.extras.push(it);await commit();toast('Logged. Knowing is half the battle.',()=>{S.extras=S.extras.filter(x=>x!==it)})}
+    const it={id:nid(),d:$('#xDate').value||iso(today0()),name:n.slice(0,50),amt:Math.round(a*100)/100,cat:$('#xCat').value,note:$('#xNote').value.trim().slice(0,80)};S.extras.push(it);await commit();toast('Logged. Knowing is half the battle.',()=>{S.extras=S.extras.filter(x=>x!==it);tomb(it.id)})}
 });
 let withdrawArmed=false;
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=+b.dataset.id,m=mkey(today0());
   if(a==='tab'){tab=b.dataset.v;render();window.scrollTo(0,0);return}
   if(a==='lock'){lock();return}
+  if(a==='showConnect'){['#setupForm','#unlockForm'].forEach(s=>$(s).hidden=true);$('#connectForm').hidden=false;$('#connectMsg').textContent='';$('#ckOwner').value=$('#ckOwner').value||OWNER_GUESS;$('#ckTok').focus();return}
+  if(a==='hideConnect'){$('#connectForm').hidden=true;showLock();return}
   if(!S)return;
+  if(a==='syncConnect'){const m=$('#skMsg'),token=$('#skTok').value.trim(),owner=$('#skOwner').value.trim()||OWNER_GUESS,repo=$('#skRepo').value.trim()||'budget-vault-data';
+    if(!token){fail(m,'Paste your GitHub access key first.');return}busy(m,'Checking the key…');
+    try{const r=await ghApi({token,owner,repo},'GET','');if(!r.ok)throw syncErr(r)}catch(err){fail(m,err instanceof TypeError?'No connection. Try again when you\'re online.':err.message);return}
+    S.sync={token,owner,repo};S.updated=Date.now();await saveLocal(true);render();await syncNow('connect');return}
+  if(a==='syncNowBtn'){await syncNow('button');return}
+  if(a==='syncOff'){S.sync={token:'',owner:S.sync.owner,repo:S.sync.repo};await saveLocal(false);setSync('off');render();toast('Sync turned off on this device. Your synced copy on GitHub stays as it is.');return}
+  if(a==='useCloud'){if(!lastRemote||!lastRemote.obj)return;await adoptRemote(lastRemote.obj,lastRemote.sha);lock();busy($('#unlockMsg'),'Switched to your synced vault. Unlock it with that vault\'s master password, then set up Face ID / Touch ID again.');return}
+  if(a==='useLocal'){const cfg=syncCfg();if(!cfg||!lastRemote)return;setSync('busy');try{const p=await remotePut(cfg,packRemote(),lastRemote.sha);if(p.conflict)throw new Error('The synced copy just changed. Tap Sync now and choose again.');Object.assign(vault.sync,{sha:p.sha,remoteUpdated:S.updated,dirty:false});writeVault(vault);setSync('ok')}catch(err){setSync('err',err.message)}return}
   if(a==='edit'){const k=b.dataset.v;open.has(k)?open.delete(k):open.add(k);render();return}
   if(a==='quick'){if(goalCalc().status==='setup'){tab='rent';render();return}await addContrib(+b.dataset.v);return}
   if(a==='withdraw'){const v=num($('#cAmt').value);if(!(v>0)){const mm=$('#cMsg');mm.className='msg err';mm.textContent='Type the amount you took out first, then tap this again.';return}await addContrib(-v,$('#cDate').value,'Other');return}
-  if(a==='delc'){const it=S.contribs.find(x=>x.id===id);S.contribs=S.contribs.filter(x=>x.id!==id);await commit();toast('Deposit deleted.',()=>{S.contribs.push(it)});return}
-  if(a==='delx'){const it=S.extras.find(x=>x.id===id);S.extras=S.extras.filter(x=>x.id!==id);await commit();toast('Deleted.',()=>{S.extras.push(it)});return}
+  if(a==='delc'){const it=S.contribs.find(x=>x.id===id);S.contribs=S.contribs.filter(x=>x.id!==id);tomb(id);await commit();toast('Deposit deleted.',()=>{S.contribs.push(it);untomb(id)});return}
+  if(a==='delx'){const it=S.extras.find(x=>x.id===id);S.extras=S.extras.filter(x=>x.id!==id);tomb(id);await commit();toast('Deleted.',()=>{S.extras.push(it);untomb(id)});return}
   if(a==='carpaid'){const c=S.car,r=(c.apr||0)/1200;
     if(c.paid[m]){const h=c.hist.find(x=>x.m===m);if(h&&c.balance!=null)c.balance=Math.round((c.balance+h.principal)*100)/100;c.hist=c.hist.filter(x=>x.m!==m);delete c.paid[m];await commit();return}
     if(!c.payment){open.add('car');render();return}
@@ -538,21 +577,68 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   if(a==='billpaid'){const x=S.bills.find(y=>y.id===id);if(!x)return;x.paid[m]?delete x.paid[m]:x.paid[m]=true;await commit();return}
   if(a==='cardpay'){const x=S.cards.find(y=>y.id===id);if(!x)return;const v=num($('#pay'+id).value)??(x.plan||x.min);if(!(v>0)){$('#pay'+id).focus();return}
     const h={id:nid(),d:iso(today0()),amt:Math.round(v*100)/100};x.hist.push(h);if(x.balance!=null)x.balance=Math.max(0,Math.round((x.balance-h.amt)*100)/100);await commit();toast(`${m2(h.amt)} payment recorded. Nice work.`);return}
-  if(a==='delpay'){const x=S.cards.find(y=>y.id===id),hid=+b.dataset.h;if(!x)return;const h=x.hist.find(y=>y.id===hid);if(!h)return;x.hist=x.hist.filter(y=>y.id!==hid);if(x.balance!=null)x.balance=Math.round((x.balance+h.amt)*100)/100;await commit();return}
+  if(a==='delpay'){const x=S.cards.find(y=>y.id===id),hid=+b.dataset.h;if(!x)return;const h=x.hist.find(y=>y.id===hid);if(!h)return;x.hist=x.hist.filter(y=>y.id!==hid);tomb(hid);if(x.balance!=null)x.balance=Math.round((x.balance+h.amt)*100)/100;await commit();return}
   if(a==='addbill'){S.bills.push({id:nid(),name:'New bill',kind:'other',amount:null,dueDay:null,paid:{}});open.add('bills');await commit();return}
   if(a==='addcard'){const c={id:nid(),name:'Credit card '+(S.cards.length+1),balance:null,limit:null,apr:null,min:null,dueDay:null,plan:null,hist:[]};S.cards.push(c);open.add('card'+c.id);await commit();return}
-  if(a==='delbill'){const i=S.bills.findIndex(x=>x.id===id);if(i<0)return;const it=S.bills.splice(i,1)[0];await commit();toast('Bill removed.',()=>{S.bills.splice(i,0,it)});return}
-  if(a==='delcard'){const i=S.cards.findIndex(x=>x.id===id);if(i<0)return;const it=S.cards.splice(i,1)[0];await commit();toast('Card removed.',()=>{S.cards.splice(i,0,it)});return}
+  if(a==='delbill'){const i=S.bills.findIndex(x=>x.id===id);if(i<0)return;const it=S.bills.splice(i,1)[0];tomb(id);await commit();toast('Bill removed.',()=>{S.bills.splice(i,0,it);untomb(id)});return}
+  if(a==='delcard'){const i=S.cards.findIndex(x=>x.id===id);if(i<0)return;const it=S.cards.splice(i,1)[0];tomb(id);await commit();toast('Card removed.',()=>{S.cards.splice(i,0,it);untomb(id)});return}
   if(a==='bioSet'){bioNote='Waiting for Face ID / Touch ID…';render();await enrollBio();return}
   if(a==='bioOff'){vault.bio=null;vault.bioTest='Turned off · '+new Date().toLocaleString();writeVault(vault);bioNote='';render();return}
   if(a==='wipe'){$('#modal').style.display='grid';$('#mNo').focus();return}
   if(a==='bkOut'){await backup();return}
 });
 
+/* ================= encrypted sync through a private GitHub repository ================= */
+/* Only the encrypted vault (salt, wrapped key, ciphertext) is uploaded. GitHub never sees the password or readable data. */
+const OWNER_GUESS=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
+const FILE='vault.json';
+let syncState={status:'off',msg:''},pushTimer=null,syncing=false,syncAgain=false,lastRemote=null;
+const syncCfg=()=>S&&S.sync&&S.sync.token?{token:S.sync.token,owner:S.sync.owner||OWNER_GUESS,repo:S.sync.repo||'budget-vault-data'}:null;
+function setSync(status,msg){syncState={status,msg:msg||'',at:status==='ok'?Date.now():syncState.at};const d=$('#syncDot');if(d){d.className='sdot '+status;d.title={ok:'Synced',busy:'Syncing…',err:'Sync problem',offline:'Offline: will sync later',mismatch:'Sync needs attention',off:'Sync off'}[status]||''}if(S&&tab==='settings'){const el=$('#syncStatus');if(el)el.innerHTML=syncStatusHtml()}}
+function syncErr(r){const e=new Error(r.status===401?'GitHub rejected the access key. It may have expired. Make a new one and paste it here.':r.status===403?'GitHub refused access. Check the key has "Contents: Read and write" for budget-vault-data.':r.status===404?'Can\'t find the budget-vault-data repository with this key. Check the key was given access to it.':'GitHub error '+r.status+'. Will retry.');e.code=r.status;return e}
+async function ghApi(cfg,method,path,body,keepalive){return fetch('https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+path,{method,cache:'no-store',keepalive:!!keepalive,headers:Object.assign({'Authorization':'Bearer '+cfg.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+async function remoteGet(cfg){const r=await ghApi(cfg,'GET','/contents/'+FILE+'?ref=main&t='+Date.now());
+  if(r.status===404){const rr=await ghApi(cfg,'GET','');if(rr.ok)return{none:true};throw syncErr(rr)}
+  if(!r.ok)throw syncErr(r);const j=await r.json();const obj=JSON.parse(dec.decode(unb64(String(j.content||'').replace(/\s/g,''))));
+  if(!obj||obj.app!=='budget-vault'||!obj.salt||!obj.pw||!obj.data)throw new Error('The synced file doesn\'t look like a Budget Vault.');return{sha:j.sha,obj}}
+const packRemote=()=>({app:'budget-vault',fmt:1,updated:(S&&S.updated)||Date.now(),salt:vault.salt,iter:vault.iter,pw:vault.pw,data:vault.data});
+async function remotePut(cfg,obj,sha,keepalive){const body={message:'Budget Vault sync',content:b64(enc.encode(JSON.stringify(obj))),branch:'main'};if(sha)body.sha=sha;
+  const r=await ghApi(cfg,'PUT','/contents/'+FILE,body,keepalive);if(r.status===409||r.status===422)return{conflict:true};if(!r.ok)throw syncErr(r);const j=await r.json();return{sha:j.content&&j.content.sha}}
+function mergeS(a,b){const[n,o]=(a.updated||0)>=(b.updated||0)?[a,b]:[b,a];const out=JSON.parse(JSON.stringify(n));
+  const del=new Set([...(a.del||[]),...(b.del||[])]);out.del=[...del].slice(-1000);
+  const mArr=(x,y)=>{const m=new Map();for(const it of [...(y||[]),...(x||[])])if(it&&it.id!=null&&!del.has(it.id))m.set(it.id,JSON.parse(JSON.stringify(it)));return[...m.values()]};
+  out.contribs=mArr(n.contribs,o.contribs);out.extras=mArr(n.extras,o.extras);out.bills=mArr(n.bills,o.bills);
+  out.cards=mArr(n.cards,o.cards).map(c=>{const nc=(n.cards||[]).find(z=>z.id===c.id),oc=(o.cards||[]).find(z=>z.id===c.id);c.hist=mArr(nc&&nc.hist,oc&&oc.hist);return c});
+  return out}
+async function syncNow(why){const cfg=syncCfg();if(!cfg||!DK)return;if(syncing){syncAgain=true;return}syncing=true;clearTimeout(pushTimer);setSync('busy');
+  try{for(let attempt=0;attempt<3;attempt++){
+    const vs=vault.sync||(vault.sync={});const g=await remoteGet(cfg);lastRemote=g;
+    if(g.none){const p=await remotePut(cfg,packRemote(),null);if(p.conflict)continue;Object.assign(vs,{sha:p.sha,remoteUpdated:S.updated,dirty:false});writeVault(vault);break}
+    if(g.obj.salt!==vault.salt){setSync('mismatch','The synced vault is a different vault from the one on this device. Choose which one to keep below.');return}
+    const changed=g.sha!==vs.sha;
+    if(changed){const R=await decryptData(g.obj.data);
+      if(vs.dirty){const keepToken=S.sync;S=mergeS(S,R);S.sync=keepToken&&keepToken.token?keepToken:S.sync;S.updated=Math.max(S.updated||0,R.updated||0)+1;await saveLocal(true);
+        const p=await remotePut(cfg,packRemote(),g.sha);if(p.conflict)continue;Object.assign(vs,{sha:p.sha,remoteUpdated:S.updated,dirty:false})}
+      else{const keepToken=S.sync;S=R;if(!(S.sync&&S.sync.token))S.sync=keepToken;await saveLocal(false);Object.assign(vs,{sha:g.sha,remoteUpdated:g.obj.updated,dirty:false})}
+      writeVault(vault);if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#view')&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){}else render();break}
+    if(vs.dirty){const p=await remotePut(cfg,packRemote(),g.sha);if(p.conflict)continue;Object.assign(vs,{sha:p.sha,remoteUpdated:S.updated,dirty:false});writeVault(vault)}
+    break}
+    setSync(vault.sync&&vault.sync.dirty?'busy':'ok')}
+  catch(e){setSync(e instanceof TypeError||navigator.onLine===false?'offline':'err',e instanceof TypeError?'No connection right now. Changes are saved on this device and will sync when you\'re back online.':e.message)}
+  finally{syncing=false;if(syncAgain){syncAgain=false;setTimeout(()=>syncNow('again'),300)}}}
+function schedulePush(){if(!syncCfg())return;clearTimeout(pushTimer);setSync('busy');pushTimer=setTimeout(()=>syncNow('push'),1500)}
+function pushOnHide(){const cfg=syncCfg();if(!cfg||!DK||!vault.sync||!vault.sync.dirty||syncing||!vault.sync.sha)return;clearTimeout(pushTimer);
+  remotePut(cfg,packRemote(),vault.sync.sha,true).then(p=>{if(p&&p.sha){Object.assign(vault.sync,{sha:p.sha,remoteUpdated:S&&S.updated,dirty:false});writeVault(vault)}}).catch(()=>{})}
+function syncStatusHtml(){const s=syncState,c=syncCfg();if(!c)return'<span class="badge b-blue">Off</span>';
+  const t=s.at?new Date(s.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
+  const b={ok:['Synced'+(t?' at '+t:''),'b-green'],busy:['Syncing…','b-amber'],offline:['Offline: will sync later','b-blue'],err:['Problem','b-red'],mismatch:['Needs your choice','b-red'],off:['Waiting','b-blue']}[s.status]||['Waiting','b-blue'];
+  return`<span class="badge ${b[1]}">${esc(b[0])}</span>${s.msg?`<p class="small ${s.status==='offline'?'mute':''}" style="margin-top:6px">${esc(s.msg)}</p>`:''}${s.status==='mismatch'?`<div class="row" style="margin-top:8px"><button type="button" class="dark" data-act="useCloud">Use the synced vault here</button><button type="button" data-act="useLocal">Keep this device's vault</button></div><p class="tiny mute">"Use the synced vault" replaces this device's data, then you unlock with that vault's master password. "Keep this device's vault" overwrites the synced copy.</p>`:''}`}
+async function adoptRemote(obj,sha){vault={v:1,salt:obj.salt,iter:obj.iter,pw:obj.pw,data:obj.data,bio:null,bioTest:'',sync:{sha,remoteUpdated:obj.updated,dirty:false}};writeVault(vault)}
+
 /* ================= lock / unlock ================= */
-function showLock(){$('#app').style.display='none';$('#lock').style.display='grid';$('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;$('#bioBtn').hidden=!(vault&&vault.bio);['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');$('#ring').style.transform='rotate(0deg)'}
-function lock(){DK=null;S=null;bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
-function opened(){$('#ring').style.transform='rotate(200deg)';setTimeout(()=>{$('#lock').style.display='none';$('#app').style.display='block';tab='home';render();window.scrollTo(0,0)},350);last=Date.now()}
+function showLock(){$('#app').style.display='none';$('#connectForm').hidden=true;$('#lock').style.display='grid';$('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;$('#bioBtn').hidden=!(vault&&vault.bio);['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');$('#ring').style.transform='rotate(0deg)'}
+function lock(){DK=null;S=null;clearTimeout(pushTimer);syncState={status:'off',msg:''};bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
+function opened(){setTimeout(()=>syncNow('open'),600);$('#ring').style.transform='rotate(200deg)';setTimeout(()=>{$('#lock').style.display='none';$('#app').style.display='block';tab='home';render();window.scrollTo(0,0)},350);last=Date.now()}
 const busy=(el,t)=>{el.className='msg';el.textContent=t},fail=(el,t)=>{el.className='msg err';el.textContent=t};
 $('#setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('#pw1').value,b=$('#pw2').value,m=$('#setupMsg');
   if(a.length<8)return fail(m,'Use at least 8 characters.');if(a!==b)return fail(m,'The two passwords don\'t match.');
@@ -561,11 +647,18 @@ $('#setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$
   catch(err){fail(m,'Setup failed: '+why(err))}});
 $('#unlockForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#unlockMsg');busy(m,'Checking…');
   try{DK=await unwrap(vault.pw,await kek($('#pw').value,unb64(vault.salt),vault.iter));await openData();m.textContent='';opened()}catch(err){DK=null;S=null;fail(m,'Wrong password.')}});
+$('#connectForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#connectMsg'),cfg={token:$('#ckTok').value.trim(),owner:$('#ckOwner').value.trim()||OWNER_GUESS,repo:$('#ckRepo').value.trim()||'budget-vault-data'};
+  if(!cfg.token)return fail(m,'Paste your GitHub access key first.');busy(m,'Downloading your encrypted vault…');
+  try{const g=await remoteGet(cfg);if(g.none)return fail(m,'Nothing is synced yet. Turn on sync on your main device first (shield icon → Sync).');
+    await adoptRemote(g.obj,g.sha);$('#ckTok').value='';$('#connectForm').hidden=true;showLock();busy($('#unlockMsg'),'Your synced vault is here. Unlock it with its master password.')}
+  catch(err){fail(m,err instanceof TypeError?'No connection. Try again when you\'re online.':err.message)}});
 $('#bioBtn').addEventListener('click',async()=>{const m=$('#unlockMsg');busy(m,'Waiting for Face ID / Touch ID…');try{await unlockBio();m.textContent='';opened()}catch(e){DK=null;S=null;fail(m,'Face ID unlock failed: '+why(e)+' Use your password instead.')}});
 let last=Date.now(),hiddenAt=0;
 ['pointerdown','keydown','scroll','touchstart'].forEach(ev=>addEventListener(ev,()=>{last=Date.now()},{passive:true}));
 setInterval(()=>{if(DK&&Date.now()-last>IDLE)lock()},10000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(DK&&hiddenAt&&Date.now()-hiddenAt>BG)lock()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();pushOnHide()}else if(DK&&hiddenAt&&Date.now()-hiddenAt>BG)lock();else if(DK)syncNow('visible')});
+setInterval(()=>{if(DK&&!document.hidden)syncNow('poll')},60000);
+addEventListener('online',()=>{if(DK)syncNow('online')});
 $('#mNo').onclick=()=>{$('#modal').style.display='none'};
 $('#mYes').onclick=()=>{$('#modal').style.display='none';dropVault();vault=null;lock()};
 
