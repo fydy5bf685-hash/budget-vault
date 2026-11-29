@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budget Vault</title>
+<meta name="theme-color" content="#4fb3e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+/* VOICE: calm money desk, private and plain, every figure easy to read on a phone
+   IDEA: a bank vault door that opens onto a household ledger
+   PICTURE: a vault dial on the lock screen; inside, six-month cash-flow bars as the main chart
+   COLOUR and TYPE: sky field #4fb3e8 with ink #10223a, orange marks spending; system sans so nothing loads from outside
+   LAYOUT: sky band with the finding and four figures, then chart, budgets, transactions, security check */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--mute:light-dark(#4a5d75,#9fb0c6);
+--line:light-dark(#dfe7f0,#1e3350);--card:light-dark(#f3f7fb,#10223a);--band:light-dark(#4fb3e8,#123c62);
+--bandInk:light-dark(#0b1d33,#ffffff);--inc:light-dark(#2a8fd0,#3a9ee0);--sp:light-dark(#e8650f,#f2721a);
+--bad:light-dark(#b42318,#ff9a8a);--good:light-dark(#0f7a4a,#5fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.05;margin:.2em 0 .25em;text-wrap:balance;font-weight:750;letter-spacing:-.02em}
+h2{font-size:22px;margin:0 0 12px;line-height:1.2}
+p{margin:.4em 0}.mute{color:var(--mute)}.small{font-size:14px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.danger{color:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--inc);outline-offset:2px}
+input,select,textarea{min-height:44px;width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+/* lock screen */
+#lock{min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--band);color:var(--bandInk);padding:24px 16px}
+.door{width:min(420px,100%);text-align:center}
+.dial{width:min(200px,52vw);aspect-ratio:1;margin:0 auto 8px;display:block}
+.door form{background:var(--bg);color:var(--ink);border-radius:20px;padding:20px;text-align:left;box-shadow:0 20px 50px rgba(5,20,40,.25)}
+.door form button{width:100%;margin-top:14px}
+.msg{min-height:1.5em;font-size:14px;margin-top:10px}.msg.err{color:var(--bad)}
+/* app */
+#app{display:none}
+.top{background:var(--band);color:var(--bandInk)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:700;display:flex;gap:8px;align-items:center}
+.top button{background:rgba(255,255,255,.22);border-color:transparent;color:inherit}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.figs div{background:rgba(255,255,255,.2);border-radius:14px;padding:12px 14px}
+.figs b{display:block;font-size:clamp(20px,3.4vw,28px);white-space:nowrap;font-variant-numeric:tabular-nums}
+.figs span{font-size:14px}
+main{max-width:1240px;margin:0 auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg .grid{stroke:var(--line)}svg .tick{fill:var(--mute);font-size:12px}svg .inc{fill:var(--inc)}svg .sp{fill:var(--sp)}
+svg .hit{cursor:crosshair}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:10px;font-size:13px;display:none;white-space:nowrap;z-index:2}
+.bud{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+.row .amt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meter{grid-column:1/-1;height:10px;border-radius:6px;background:var(--card);overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:var(--inc);border-radius:6px}
+.meter i.over{background:var(--sp)}.over-t{color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.pos{color:var(--good)}
+td .x{min-height:36px;padding:0 10px;font-size:14px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.tools input{flex:1 1 200px;width:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.f2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.sec dl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:8px 14px;margin:0 0 14px}
+.sec dt{color:var(--mute);font-size:14px}.sec dd{margin:0}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btnlike{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;margin:0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+.cipher{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:9;max-width:calc(100% - 32px)}
+#toast button{min-height:36px;background:transparent;color:inherit;border-color:currentColor}
+#modal{position:fixed;inset:0;background:rgba(5,15,30,.55);display:none;place-items:center;padding:16px;z-index:10}
+#modal .card{background:var(--bg);max-width:400px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}.fig{min-height:240px}
+.sec dl{grid-template-columns:minmax(0,1fr);gap:0}.sec dd{margin-bottom:10px}
+#txTable thead{display:none}#txTable tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"desc desc amt" "date cat x";align-items:center;gap:0 6px;padding:8px 0;border-bottom:1px solid var(--line)}
+#txTable td{border:0;padding:1px 0}#txTable td:nth-child(1){grid-area:date;font-size:13px;color:var(--mute)}#txTable td:nth-child(2){grid-area:desc;font-weight:600}
+#txTable td:nth-child(3){grid-area:cat;font-size:13px;color:var(--mute)}#txTable td:nth-child(3)::before{content:"· "}#txTable td:nth-child(4){grid-area:amt}#txTable td:nth-child(5){grid-area:x;text-align:right}}
+@media(prefers-reduced-motion:no-preference){.dial g.ring{transition:transform .9s cubic-bezier(.3,1.4,.5,1)}.meter i{transition:width .5s ease}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section id="lock" aria-label="Locked">
+  <div class="door">
+    <svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="96" fill="rgba(0,0,0,.12)"/>
+      <circle cx="100" cy="96" r="88" fill="#10223a"/>
+      <g class="ring" id="ring"><circle cx="100" cy="96" r="76" fill="#1d3a5f"/><g id="ticks"></g></g>
+      <circle cx="100" cy="96" r="44" fill="#ffffff"/>
+      <rect x="84" y="94" width="32" height="24" rx="5" fill="#10223a"/>
+      <path d="M90 94v-8a10 10 0 0 1 20 0v8" fill="none" stroke="#10223a" stroke-width="5" id="shackle"/>
+      <circle cx="100" cy="106" r="3.5" fill="#ff7a1a"/>
+    </svg>
+    <h1 style="font-size:32px">Budget Vault</h1>
+    <p class="small" style="margin-bottom:18px">Dry-run version with made-up sample numbers. Please don't enter real figures yet.</p>
+
+    <form id="setupForm" hidden>
+      <h2>Create your master password</h2>
+      <p class="small mute">This password encrypts everything. There is no reset: if you forget it, the data can't be recovered.</p>
+      <label for="pw1">Master password (at least 8 characters)</label>
+      <input id="pw1" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="pw2">Type it again</label>
+      <input id="pw2" type="password" autocomplete="new-password" required>
+      <button class="pri" type="submit">Create vault</button>
+      <p class="small mute" style="margin-top:14px">Already have a backup file? <label for="bkIn" style="display:inline;color:var(--inc);font-size:14px;cursor:pointer;text-decoration:underline">Restore it instead</label></p>
+      <div class="msg" id="setupMsg" role="status"></div>
+    </form>
+
+    <form id="unlockForm" hidden>
+      <h2>Unlock</h2>
+      <label for="pw">Master password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button class="pri" type="submit">Unlock with password</button>
+      <button type="button" id="bioBtn" hidden>Unlock with Face ID / Touch ID</button>
+      <div class="msg" id="unlockMsg" role="status"></div>
+    </form>
+  </div>
+</section>
+
+<div id="app">
+  <header class="top band">
+    <div class="bar">
+      <div class="brand">Budget Vault <span class="small" style="font-weight:400">· sample data</span></div>
+      <button id="lockBtn" type="button">Lock</button>
+    </div>
+    <h1 id="finding"></h1>
+    <p id="pace"></p>
+    <div class="figs" id="figs"></div>
+  </header>
+
+  <main>
+    <section class="band grid2">
+      <div>
+        <h2>Cash flow, last six months</h2>
+        <div class="legend"><span><i class="sw" style="background:var(--inc)"></i>Income</span><span><i class="sw" style="background:var(--sp)"></i>Spending</span></div>
+        <div class="fig"><svg id="cf" role="img" aria-label="Income and spending by month"></svg><div id="tip"></div></div>
+        <details><summary>See as a table</summary><div class="scroll"><table id="cfTable"></table></div></details>
+      </div>
+      <div>
+        <h2 id="budTitle">Budgets</h2>
+        <div class="bud" id="bud"></div>
+      </div>
+    </section>
+
+    <section class="band grid2" style="padding-top:0">
+      <div>
+        <h2>Transactions</h2>
+        <div class="tools"><input id="q" type="search" placeholder="Search description or category" aria-label="Search transactions"></div>
+        <table id="txTable"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th><th><span class="small">Edit</span></th></tr></thead><tbody id="tx"></tbody></table>
+        <p><button type="button" id="more">Show more</button></p>
+      </div>
+      <div>
+        <form class="card" id="addForm">
+          <h2>Add a transaction</h2>
+          <div class="seg" role="group" aria-label="Type"><button type="button" id="tSp" aria-pressed="true">Spent</button><button type="button" id="tIn" aria-pressed="false">Received</button></div>
+          <div class="f2">
+            <div><label for="aAmt">Amount ($)</label><input id="aAmt" inputmode="decimal" placeholder="0.00" required></div>
+            <div><label for="aDate">Date</label><input id="aDate" type="date" required></div>
+          </div>
+          <label for="aDesc">Description</label><input id="aDesc" maxlength="60" placeholder="e.g. Greenleaf Market" required>
+          <label for="aCat">Category</label><select id="aCat"></select>
+          <p><button class="pri" type="submit" style="width:100%">Add</button></p>
+          <div class="msg" id="addMsg" role="status"></div>
+        </form>
+        <details class="card" style="margin-top:16px">
+          <summary>Paste transactions from a bank CSV</summary>
+          <p class="small mute">One per line: date, description, category, amount (negative for spending). Example: 2026-11-20, Greenleaf Market, Groceries, -42.50</p>
+          <textarea id="csv" rows="5" aria-label="CSV lines"></textarea>
+          <p><button type="button" id="csvBtn">Import lines</button></p>
+          <div class="msg" id="csvMsg" role="status"></div>
+        </details>
+      </div>
+    </section>
+
+    <section class="band sec" style="padding-top:0">
+      <div class="card">
+        <h2>Security check</h2>
+        <p class="small mute">This panel is the dry-run report. Screenshot it on your iPhone and send it to me.</p>
+        <dl id="secList"></dl>
+        <div class="btns"><button type="button" id="bioSet">Set up Face ID / Touch ID</button><button type="button" id="bioOff" hidden>Turn off Face ID</button><button type="button" id="lock2">Lock now</button><button type="button" class="danger" id="wipe">Erase everything</button></div>
+        <div class="msg" id="bioMsg" role="status"></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Encrypted backup</h2>
+        <p class="small mute">The backup file is scrambled the same way as the vault. It only opens with your master password. Save it to iCloud Drive or Files.</p>
+        <div class="btns"><button type="button" id="bkOut">Save a backup</button><label class="btnlike" for="bkIn">Restore from backup</label><input type="file" id="bkIn" accept=".json,application/json" hidden></div>
+        <div class="msg" id="bkMsg" role="status"></div>
+      </div>
+      <p class="small mute">All figures here are sample data, generated on this device.</p>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status"><span id="toastT"></span><button type="button" id="undo">Undo</button></div>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card"><h2 id="mT">Erase everything?</h2><p>This deletes the encrypted vault and the password setup on this device. It can't be undone.</p><div class="btns"><button type="button" class="pri" id="mYes">Erase</button><button type="button" id="mNo">Cancel</button></div></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const enc=new TextEncoder(),dec=new TextDecoder();
+const KEY='budgetVault.v1',ITER=600000,IDLE=5*60*1000,BG=60*1000;
+const CATS=['Housing','Groceries','Dining','Transport','Utilities','Shopping','Health','Fun','Other'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const usd0=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+
+/* ---------- storage (encrypted blob only) ---------- */
+let mem=null,storageOK=true;
+try{localStorage.setItem('bv.t','1');localStorage.removeItem('bv.t')}catch(e){storageOK=false}
+function readVault(){if(!storageOK)return mem;try{const v=localStorage.getItem(KEY);return v?JSON.parse(v):null}catch(e){return mem}}
+function writeVault(v){mem=v;if(storageOK){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){storageOK=false}}}
+function dropVault(){mem=null;try{localStorage.removeItem(KEY)}catch(e){}}
+
+/* ---------- crypto ---------- */
+let vault=readVault(),DK=null,S=null;
+async function kek(pw,salt,iter){const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['wrapKey','unwrapKey'])}
+async function wrap(k){const iv=rnd(12);return{iv:b64(iv),w:b64(await crypto.subtle.wrapKey('raw',DK,k,{name:'AES-GCM',iv}))}}
+function unwrap(o,k){return crypto.subtle.unwrapKey('raw',unb64(o.w),k,{name:'AES-GCM',iv:unb64(o.iv)},{name:'AES-GCM',length:256},true,['encrypt','decrypt'])}
+async function save(){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DK,enc.encode(JSON.stringify(S)));vault.data={iv:b64(iv),ct:b64(ct)};writeVault(vault)}
+async function openData(){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.data.iv)},DK,unb64(vault.data.ct));S=JSON.parse(dec.decode(pt))}
+
+/* ---------- Face ID / Touch ID via passkey + PRF ---------- */
+const hasPK=()=>!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
+function why(e){const n=e&&e.name||'Error';const m={NotAllowedError:'Cancelled, or this page is not allowed to use passkeys (Claude\'s page frame may block them).',SecurityError:'This page\'s frame or address blocks passkeys.',NotSupportedError:'This browser or device doesn\'t support this kind of passkey.',InvalidStateError:'A passkey for this vault already exists on this device.'};return (m[n]||String(e&&e.message||e))+' ('+n+')'}
+async function prfGet(id,salt){const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id}],userVerification:'required',timeout:60000,extensions:{prf:{eval:{first:salt}}}}});const r=a.getClientExtensionResults();return r.prf&&r.prf.results&&r.prf.results.first}
+async function bioKey(out){return crypto.subtle.importKey('raw',out,'AES-GCM',false,['wrapKey','unwrapKey'])}
+async function enrollBio(){
+  const note=t=>{vault.bioTest=t+' · '+new Date().toLocaleString();writeVault(vault);renderSec();const m=$('#bioMsg');m.className=/^Success/.test(t)?'msg':'msg err';m.textContent=t};
+  if(!hasPK())return note('Not available: this page has no passkey support.');
+  const salt=rnd(32);let cred;
+  try{cred=await navigator.credentials.create({publicKey:{rp:{name:'Budget Vault'},user:{id:rnd(16),name:'budget-vault',displayName:'Budget Vault'},challenge:rnd(32),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000,extensions:{prf:{eval:{first:salt}}}}})}
+  catch(e){return note('Setup failed: '+why(e))}
+  const ext=cred.getClientExtensionResults?cred.getClientExtensionResults():{};
+  let out=ext.prf&&ext.prf.results&&ext.prf.results.first;
+  if(!out&&ext.prf&&ext.prf.enabled!==false){try{out=await prfGet(cred.rawId,salt)}catch(e){return note('Passkey created, but reading it back failed: '+why(e))}}
+  if(!out)return note('Face ID worked, but this browser can\'t use it to hold the encryption key, so it would only be a gate. Left off.');
+  vault.bio={id:b64(cred.rawId),salt:b64(salt),...await wrap(await bioKey(out))};
+  note('Success: Face ID / Touch ID can unlock the encryption key here.');
+}
+async function unlockBio(){const out=await prfGet(unb64(vault.bio.id),unb64(vault.bio.salt));if(!out)throw new Error('No key returned');DK=await unwrap(vault.bio,await bioKey(out));await openData()}
+
+/* ---------- sample data ---------- */
+function sample(){
+  let seed=20261128;const r=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const pick=a=>a[Math.floor(r()*a.length)],amt=(a,b)=>-Math.round((a+r()*(b-a))*100)/100;
+  const now=new Date(),tx=[];let id=1;
+  for(let k=5;k>=0;k--){
+    const y=now.getFullYear(),m=now.getMonth()-k,last=new Date(y,m+1,0).getDate(),lim=k?last:now.getDate();
+    const add=(day,desc,cat,a)=>{if(day<=lim)tx.push({id:id++,d:iso(new Date(y,m,day)),desc,cat,amt:a})};
+    add(1,'Paycheck · Acme Co.','Income',3240);add(15,'Paycheck · Acme Co.','Income',3240);
+    add(1,'Harbor Apartments rent','Housing',-2450);add(6,'City Power & Water','Utilities',amt(150,215));add(9,'Mobile phone bill','Utilities',-85);
+    add(3,'Streamflix','Fun',-15.49);add(4,'Gym membership','Health',-45);
+    for(let i=0;i<6;i++)add(2+Math.floor(r()*27),pick(['Greenleaf Market','Valley Grocers','Corner Market']),'Groceries',amt(38,135));
+    for(let i=0;i<5;i++)add(2+Math.floor(r()*27),pick(['Corner Bistro','Taco Lane','Sunrise Cafe','Noodle House']),'Dining',amt(14,68));
+    for(let i=0;i<3;i++)add(2+Math.floor(r()*27),'Bay Fuel','Transport',amt(42,66));
+    for(let i=0;i<2+Math.floor(r()*2);i++)add(2+Math.floor(r()*27),pick(['Home goods store','Online order','Hardware store']),'Shopping',amt(18,160));
+    if(r()>.5)add(2+Math.floor(r()*27),'Northside Pharmacy','Health',amt(12,40));
+    if(r()>.4)add(2+Math.floor(r()*27),pick(['Movie night','Concert tickets','Game download']),'Fun',amt(20,85));
+  }
+  return{tx,accounts:[['Checking',6842.17],['Savings',18250],['Credit card',-1312.44],['Retirement',42980]],
+    budgets:{Housing:2450,Groceries:650,Dining:300,Transport:250,Utilities:260,Shopping:300,Health:120,Fun:120},nextId:id};
+}
+
+/* ---------- lock / unlock ---------- */
+function showLock(){
+  $('#app').style.display='none';$('#lock').style.display='grid';
+  $('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;
+  $('#bioBtn').hidden=!(vault&&vault.bio);
+  ['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');
+  $('#ring').style.transform='rotate(0deg)';
+}
+function lock(){DK=null;S=null;['#figs','#bud','#tx','#cf','#cfTable','#secList'].forEach(s=>$(s).innerHTML='');$('#finding').textContent='';$('#pace').textContent='';showLock()}
+function opened(){
+  $('#ring').style.transform='rotate(200deg)';
+  setTimeout(()=>{$('#lock').style.display='none';$('#app').style.display='block';shown=12;render();window.scrollTo(0,0)},350);
+  last=Date.now();
+}
+const busy=(el,t)=>{el.className='msg';el.textContent=t};
+const fail=(el,t)=>{el.className='msg err';el.textContent=t};
+$('#setupForm').addEventListener('submit',async e=>{
+  e.preventDefault();const a=$('#pw1').value,b=$('#pw2').value,m=$('#setupMsg');
+  if(a.length<8)return fail(m,'Use at least 8 characters.');if(a!==b)return fail(m,'The two passwords don\'t match.');
+  if(!window.crypto||!crypto.subtle)return fail(m,'This browser has no Web Crypto, so encryption can\'t run here.');
+  busy(m,'Creating your key…');
+  try{const salt=rnd(16);DK=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+    vault={v:1,salt:b64(salt),iter:ITER,bio:null,bioTest:'',data:null};vault.pw=await wrap(await kek(a,salt,ITER));S=sample();await save();m.textContent='';opened()}
+  catch(err){fail(m,'Setup failed: '+why(err))}
+});
+$('#unlockForm').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('#unlockMsg');busy(m,'Checking…');
+  try{DK=await unwrap(vault.pw,await kek($('#pw').value,unb64(vault.salt),vault.iter));await openData();m.textContent='';opened()}
+  catch(err){DK=null;fail(m,'Wrong password.')}
+});
+$('#bioBtn').addEventListener('click',async()=>{const m=$('#unlockMsg');busy(m,'Waiting for Face ID…');try{await unlockBio();m.textContent='';opened()}catch(e){DK=null;fail(m,'Face ID unlock failed: '+why(e)+' Use your password instead.')}});
+
+/* auto-lock */
+let last=Date.now(),hiddenAt=0;
+['pointerdown','keydown','scroll','touchstart'].forEach(ev=>addEventListener(ev,()=>{last=Date.now()},{passive:true}));
+setInterval(()=>{if(DK&&Date.now()-last>IDLE)lock()},10000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(DK&&hiddenAt&&Date.now()-hiddenAt>BG)lock()});
+$('#lockBtn').onclick=lock;$('#lock2').onclick=lock;
+
+/* ---------- render ---------- */
+let shown=12,type='sp',undoTx=null,toastTimer;
+const curKey=()=>iso(new Date()).slice(0,7);
+function months(){const n=new Date(),out=[];for(let k=5;k>=0;k--){const d=new Date(n.getFullYear(),n.getMonth()-k,1),key=iso(d).slice(0,7);let inc=0,sp=0;for(const t of S.tx)if(t.d.slice(0,7)===key){if(t.amt>0)inc+=t.amt;else sp-=t.amt}out.push({key,label:d.toLocaleString('en-US',{month:'short'}),long:d.toLocaleString('en-US',{month:'long',year:'numeric'}),inc,sp})}return out}
+function render(){if(!S)return;renderTop();draw();renderBud();renderTx();renderSec()}
+function renderTop(){
+  const m=months(),cur=m[m.length-1],budget=Object.values(S.budgets).reduce((a,b)=>a+b,0),left=budget-cur.sp;
+  const n=new Date(),dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(),togo=dim-n.getDate(),mon=n.toLocaleString('en-US',{month:'long'});
+  $('#finding').textContent=left>=0?usd0.format(left)+' left in your '+mon+' budget':mon+' is '+usd0.format(-left)+' over budget';
+  const paceAmt=budget*n.getDate()/dim;
+  $('#pace').textContent=togo+' day'+(togo===1?'':'s')+' to go · '+(cur.sp<=paceAmt?'spending is on pace':'spending is ahead of pace')+' ('+usd0.format(cur.sp)+' of '+usd0.format(budget)+')';
+  const nw=S.accounts.reduce((a,x)=>a+x[1],0),saved=cur.inc-cur.sp,rate=cur.inc?Math.round(saved/cur.inc*100):0;
+  $('#figs').innerHTML=[['Net worth',usd0.format(nw),'4 accounts'],['Spent in '+mon,usd0.format(cur.sp),'Last month '+usd0.format(m[4].sp)],['Income in '+mon,usd0.format(cur.inc),'Last month '+usd0.format(m[4].inc)],['Saved so far',usd0.format(saved),rate+'% of income']].map(f=>`<div><span>${esc(f[0])}</span><b>${esc(f[1])}</b><span>${esc(f[2])}</span></div>`).join('');
+  $('#cfTable').innerHTML='<tr><th>Month</th><th class="num">Income</th><th class="num">Spending</th><th class="num">Net</th></tr>'+m.map(x=>`<tr><td>${esc(x.long)}</td><td class="num">${usd0.format(x.inc)}</td><td class="num">${usd0.format(x.sp)}</td><td class="num">${usd0.format(x.inc-x.sp)}</td></tr>`).join('');
+}
+const svgEl=$('#cf'),tip=$('#tip');
+function niceStep(max){const raw=max/4,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;return(f<1.5?1:f<3?2:f<7?5:10)*p}
+const kfmt=v=>v>=1000?'$'+(v/1000).toFixed(v%1000?1:0)+'k':'$'+v;
+function barPath(x,y,w,h){if(h<=0)return'';const r=Math.min(4,h,w/2);return`M${x} ${y+h}V${y+r}Q${x} ${y} ${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}V${y+h}Z`}
+function draw(){
+  if(!S||!svgEl.clientWidth)return;const W=svgEl.clientWidth,H=svgEl.clientHeight,m=months(),small=W<520;
+  const pl=small?6:48,pr=6,pt=12,pb=26,ih=H-pt-pb,iw=W-pl-pr,top=Math.max(1,...m.map(x=>Math.max(x.inc,x.sp))),step=niceStep(top),max=Math.ceil(top/step)*step;
+  const gw=iw/m.length,bw=Math.max(6,Math.min(30,(gw-16)/2));let g='';
+  for(let v=0;v<=max+1e-6;v+=step){const y=pt+ih-v/max*ih;g+=`<line class="grid" x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}"/>`;if(!small)g+=`<text class="tick" x="${pl-8}" y="${y+4}" text-anchor="end">${kfmt(v)}</text>`}
+  m.forEach((x,i)=>{const cx=pl+gw*i+gw/2,hi=x.inc/max*ih,hs=x.sp/max*ih;
+    g+=`<path class="inc" d="${barPath(cx-bw-1,pt+ih-hi,bw,hi)}"/><path class="sp" d="${barPath(cx+1,pt+ih-hs,bw,hs)}"/>`;
+    g+=`<text class="tick" x="${cx}" y="${H-7}" text-anchor="middle">${esc(x.label)}</text><rect class="hit" data-i="${i}" x="${pl+gw*i}" y="${pt}" width="${gw}" height="${ih}" fill="transparent"/>`});
+  svgEl.innerHTML=g;
+}
+const cfRO=new ResizeObserver(draw);cfRO.observe(svgEl);
+svgEl.addEventListener('pointermove',e=>{const h=e.target.closest('.hit');if(!h||!S){tip.style.display='none';return}const x=months()[+h.dataset.i],box=svgEl.getBoundingClientRect();
+  tip.innerHTML=`<b>${esc(x.long)}</b><br>Income ${usd0.format(x.inc)}<br>Spending ${usd0.format(x.sp)}<br>Net ${usd0.format(x.inc-x.sp)}`;tip.style.display='block';
+  const tx=Math.min(Math.max(e.clientX-box.left+12,0),box.width-tip.offsetWidth);tip.style.left=tx+'px';tip.style.top='8px'});
+svgEl.addEventListener('pointerleave',()=>{tip.style.display='none'});
+function renderBud(){
+  const key=curKey(),spent={};for(const t of S.tx)if(t.amt<0&&t.d.slice(0,7)===key)spent[t.cat]=(spent[t.cat]||0)-t.amt;
+  const cats=Object.keys(S.budgets).concat(spent.Other&&!S.budgets.Other?['Other']:[]);
+  $('#budTitle').textContent='Budgets for '+new Date().toLocaleString('en-US',{month:'long'});
+  $('#bud').innerHTML=cats.map(c=>{const s=spent[c]||0,b=S.budgets[c]||0,pct=b?Math.min(100,s/b*100):100,over=s>b;
+    return`<div class="row"><span>${esc(c)}${over?` <span class="over-t">· over by ${usd0.format(s-b)}</span>`:''}</span><span class="amt">${usd0.format(s)} <span class="mute">/ ${usd0.format(b)}</span></span><div class="meter" role="img" aria-label="${esc(c)} ${Math.round(b?s/b*100:0)}% of budget"><i class="${over?'over':''}" style="width:${pct}%"></i></div></div>`}).join('');
+}
+function renderTx(){
+  const q=$('#q').value.trim().toLowerCase();
+  const list=S.tx.filter(t=>!q||t.desc.toLowerCase().includes(q)||t.cat.toLowerCase().includes(q)).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id);
+  $('#tx').innerHTML=list.slice(0,shown).map(t=>`<tr><td>${esc(new Date(t.d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</td><td>${esc(t.desc)}</td><td>${esc(t.cat)}</td><td class="num ${t.amt>0?'pos':''}">${t.amt>0?'+':''}${esc(usd.format(t.amt))}</td><td><button type="button" class="x" data-id="${+t.id}" aria-label="Delete ${esc(t.desc)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="mute">No transactions match.</td></tr>';
+  $('#more').hidden=list.length<=shown;
+}
+function renderSec(){
+  if(!S)return;const c=vault.data?vault.data.ct:'';
+  $('#secList').innerHTML=[['Encryption','AES-256-GCM. The key comes from your password (PBKDF2, 600,000 rounds).'],
+    ['Saved where',storageOK?'Encrypted, in this browser on this device only.':'This page can\'t save here. The data disappears when you close it.'],
+    ['Face ID',vault.bio?'On. The key is protected by Face ID / Touch ID.':'Off.'],
+    ['Last Face ID test',vault.bioTest||'Not tried yet.'],
+    ['Passkey support',hasPK()?'This page offers passkeys.':'No passkey support in this page.'],
+    ['Running as',standalone()?'Home Screen app.':'Browser tab. Add it to your Home Screen so Safari doesn\'t clear the data.'],
+    ['Keep data',persisted===true?'This device agreed to keep the data.':persisted===false?'Not guaranteed yet. Opening it from the Home Screen icon helps.':'Checking…'],
+    ['Auto-lock','After 5 minutes idle, or 1 minute in the background.'],
+    ['What\'s stored','<span class="cipher">'+esc(c.slice(0,72))+'…</span><br><span class="small mute">This scrambled text is all that gets saved ('+(c.length/1024).toFixed(1)+' KB).</span>']]
+    .map(r=>`<dt>${esc(r[0])}</dt><dd>${r[0]==='What\'s stored'?r[1]:esc(r[1])}</dd>`).join('');
+  $('#bioSet').hidden=!!vault.bio;$('#bioOff').hidden=!vault.bio;
+}
+$('#q').addEventListener('input',()=>{shown=12;renderTx()});
+$('#more').onclick=()=>{shown+=20;renderTx()};
+$('#tx').addEventListener('click',async e=>{const b=e.target.closest('button[data-id]');if(!b)return;const i=S.tx.findIndex(t=>t.id===+b.dataset.id);if(i<0)return;undoTx=S.tx.splice(i,1)[0];await save();render();toast('Deleted '+undoTx.desc)});
+function toast(t){$('#toastT').textContent=t;$('#toast').style.display='flex';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').style.display='none';undoTx=null},6000)}
+$('#undo').onclick=async()=>{if(undoTx&&S){S.tx.push(undoTx);undoTx=null;await save();render()}$('#toast').style.display='none'};
+
+/* add form */
+$('#aCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');$('#aDate').value=iso(new Date());
+const setType=t=>{type=t;$('#tSp').setAttribute('aria-pressed',t==='sp');$('#tIn').setAttribute('aria-pressed',t==='in');$('#aCat').disabled=t==='in'};
+$('#tSp').onclick=()=>setType('sp');$('#tIn').onclick=()=>setType('in');
+$('#addForm').addEventListener('submit',async e=>{e.preventDefault();const m=$('#addMsg'),a=parseFloat($('#aAmt').value.replace(/[$,\s]/g,''));
+  if(!(a>0))return fail(m,'Enter an amount above zero.');const d=$('#aDate').value,desc=$('#aDesc').value.trim();if(!d||!desc)return fail(m,'Add a date and a description.');
+  S.tx.push({id:S.nextId++,d,desc,cat:type==='in'?'Income':$('#aCat').value,amt:Math.round((type==='in'?a:-a)*100)/100});await save();
+  $('#aAmt').value='';$('#aDesc').value='';busy(m,'Added and saved, encrypted.');shown=12;render()});
+$('#csvBtn').onclick=async()=>{const m=$('#csvMsg');let ok=0,bad=0;
+  for(const line of $('#csv').value.split(/\r?\n/)){if(!line.trim())continue;const p=line.split(',').map(s=>s.trim());const a=parseFloat((p[3]||'').replace(/[$\s]/g,''));
+    if(p.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(p[0])||isNaN(a)||!p[1]){bad++;continue}
+    const cat=a>0?'Income':(CATS.find(c=>c.toLowerCase()===p[2].toLowerCase())||'Other');S.tx.push({id:S.nextId++,d:p[0],desc:p[1].slice(0,60),cat,amt:Math.round(a*100)/100});ok++}
+  if(ok){await save();render();$('#csv').value=''}(bad?fail:busy)(m,ok+' imported'+(bad?', '+bad+' line(s) skipped (check the format)':'')+'.')};
+
+/* face id buttons, wipe */
+$('#bioSet').onclick=async()=>{$('#bioSet').disabled=true;busy($('#bioMsg'),'Waiting for Face ID / Touch ID…');await enrollBio();$('#bioSet').disabled=false};
+
+/* encrypted backup */
+$('#bkOut').onclick=async()=>{const m=$('#bkMsg');if(!vault||!vault.data)return;
+  const name='budget-vault-backup-'+iso(new Date())+'.json';
+  const file=new File([JSON.stringify({app:'budget-vault',saved:new Date().toISOString(),vault})],name,{type:'application/json'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Budget Vault backup'});busy(m,'Backup shared. Pick "Save to Files" to keep it in iCloud Drive.');return}
+  }catch(e){if(e&&e.name==='AbortError')return busy(m,'Backup cancelled.')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);busy(m,'Backup file saved: '+name)};
+$('#bkIn').addEventListener('change',async e=>{const m=$('#bkMsg'),f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const v=j&&j.vault;
+    if(!v||v.v!==1||!v.salt||!v.pw||!v.data||!v.data.ct)throw new Error('bad');
+    vault=v;writeVault(vault);lock();busy($('#unlockMsg'),'Backup restored. Unlock it with the master password it was made with.')}
+  catch(err){fail(S?m:$('#setupMsg'),'That file isn\'t a Budget Vault backup.')}});
+
+/* install helpers: offline files and keep-data request (no data leaves the device) */
+const standalone=()=>!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+let persisted=null;
+(async()=>{try{if(navigator.storage&&navigator.storage.persist){persisted=(await navigator.storage.persisted())||(await navigator.storage.persist())}else persisted=false}catch(e){persisted=false}if(S)renderSec()})();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+$('#bioOff').onclick=()=>{vault.bio=null;vault.bioTest='Turned off · '+new Date().toLocaleString();writeVault(vault);renderSec()};
+$('#wipe').onclick=()=>{$('#modal').style.display='grid';$('#mNo').focus()};
+$('#mNo').onclick=()=>{$('#modal').style.display='none'};
+$('#mYes').onclick=()=>{$('#modal').style.display='none';dropVault();vault=null;lock()};
+
+/* dial ticks */
+let tk='';for(let i=0;i<60;i++){const a=i*6*Math.PI/180,l=i%5?6:12;tk+=`<line x1="${100+Math.sin(a)*70}" y1="${96-Math.cos(a)*70}" x2="${100+Math.sin(a)*(70-l)}" y2="${96-Math.cos(a)*(70-l)}" stroke="#4fb3e8" stroke-width="${i%5?1.5:3}" stroke-linecap="round"/>`}
+$('#ticks').innerHTML=tk;$('#ring').style.transformOrigin='100px 96px';$('#ring').style.transformBox='view-box';
+
+showLock();
+}
+</script>
+</body>
+</html>
