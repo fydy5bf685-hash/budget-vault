@@ -291,6 +291,17 @@ button:active:not(:disabled){transform:scale(.95)}
 @keyframes toastIn{from{transform:translate(-50%,30px) scale(.9);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 #brief.show .ibox{animation:bell .9s .5s ease}
 @keyframes bell{0%,100%{transform:rotate(0)}20%{transform:rotate(-16deg)}40%{transform:rotate(13deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(4deg)}}
+
+/* ask claude sheet */
+#ask{position:fixed;inset:0;z-index:12;display:none;place-items:end center;background:rgba(5,15,30,0);transition:background .25s}
+#ask.show{background:rgba(5,15,30,.5)}
+#ask .sheet{width:min(560px,100%);max-height:calc(100% - 24px);overflow:auto;margin:0;border-radius:20px 20px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .34s cubic-bezier(.2,.9,.3,1.08)}
+#ask.show .sheet{transform:none}
+@media(min-width:700px){#ask{place-items:center}#ask .sheet{border-radius:20px}}
+#ask textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);resize:vertical;box-sizing:border-box}
+#ask #askSnap{font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.45}
+.askchips{margin:6px 0 10px}.askchips .chip[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:1px}
+.askprev{margin:10px 0}.askprev summary{cursor:pointer;color:var(--blue);margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -350,6 +361,7 @@ button:active:not(:disabled){transform:scale(.95)}
         <button type="button" data-act="tab" data-v="boost"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Boost</button>
       </nav>
       <div class="hbtns">
+        <button type="button" class="icon" data-act="ask" aria-label="Ask Claude about my money" title="Ask Claude"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg></button>
         <button type="button" class="icon" data-act="refresh" id="refreshBtn" aria-label="Refresh: sync and check for updates" title="Refresh"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.8M4 4v4h4M4 13a8 8 0 0 0 14.9 3.8M20 20v-4h-4"/></svg></button>
         <button type="button" class="icon" data-act="tab" data-v="settings" aria-label="Security and backup"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></button>
         <button type="button" data-act="lock">Lock</button>
@@ -363,6 +375,7 @@ button:active:not(:disabled){transform:scale(.95)}
 <div id="brief" role="status" aria-live="polite"></div>
 <div id="upd" role="status"><span>A new version of Penny is ready.</span><button type="button" id="updBtn">Refresh</button></div>
 <div id="toast" role="status"><span id="toastT"></span><button type="button" id="toastU">Undo</button></div>
+<div id="ask"></div>
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card"><h2 id="mT">Erase everything?</h2><p>This deletes the encrypted vault and the password setup on this device. It can't be undone. Save a backup first if you might want it back.</p><div class="row"><button type="button" class="dark" id="mYes">Erase</button><button type="button" id="mNo">Cancel</button></div></div></div>
 
 <script>
@@ -555,7 +568,8 @@ function vHome(){
   const credit=`<div class="card"><div class="ch"><h3>Credit used</h3><span class="badge ${uc}">${ul}</span></div><div class="row" style="gap:16px">${gauge(u)}<div class="small"><p class="num"><b>${m0(tb)}</b> <span class="mute">of ${m0(tl)} limit</span></p><p class="mute">${utilInfo(u)[2]}</p></div></div></div>`;
   const car=`<div class="card"><div class="ch">${ico('car','blue')}<h3>${esc(S.car.name||'Car loan')}</h3></div>${S.car.balance!=null?`<p class="num"><b>${m0(S.car.balance)}</b> <span class="mute">left</span></p>${cc.progress!=null?bar(cc.progress,'blue'):''}<p class="small mute">${cc.n!=null?`${cc.n} payments left · paid off around ${cc.payoff.toLocaleDateString('en-US',{month:'short',year:'numeric'})}`:'Add the APR to see your payoff date.'}</p>`:`<p class="mute small">Add your balance and payment to see your payoff date.</p><button type="button" data-act="tab" data-v="bills">Add car loan</button>`}</div>`;
   const extras=`<div class="card"><div class="ch">${ico('plane','amber')}<h3>Extras this month</h3></div><p class="num"><b>${m0(ex)}</b> <span class="mute">in one-off spending</span></p><p class="small mute">${ex&&c.baseWeekly?`That's about ${Math.round(ex/(c.baseWeekly/7))} days of rent saving. Totally okay when it's planned.`:'Trips, gifts, surprises. Log them in Extras so nothing sneaks up on you.'}</p></div>`;
-  return`<div class="grid g2"><div class="grid">${hero}${coach}</div><div class="grid">${month}</div></div><div class="grid g3" style="margin-top:14px">${credit}${car}${extras}</div>`;
+  const askc=`<div class="card coach">${ico('other','blue')}<div><h3>Ask Claude</h3><p class="small">Advice on your real numbers: can I afford it, card payoff, this week's plan.</p><button type="button" class="pri" data-act="ask" style="margin-top:8px">Ask a question</button></div></div>`;
+  return`<div class="grid g2"><div class="grid">${hero}${coach}${askc}</div><div class="grid">${month}</div></div><div class="grid g3" style="margin-top:14px">${credit}${car}${extras}</div>`;
 }
 
 function vRent(){
@@ -867,6 +881,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   if(a==='cardpay'){const x=S.cards.find(y=>y.id===id);if(!x)return;const v=num($('#pay'+id).value)??(x.plan||x.min);if(!(v>0)){$('#pay'+id).focus();return}
     const h={id:nid(),d:iso(today0()),amt:Math.round(v*100)/100};x.hist.push(h);if(x.balance!=null)x.balance=Math.max(0,Math.round((x.balance-h.amt)*100)/100);await commit();toast(`${m2(h.amt)} payment recorded. Nice work.`);return}
   if(a==='delpay'){const x=S.cards.find(y=>y.id===id),hid=+b.dataset.h;if(!x)return;const h=x.hist.find(y=>y.id===hid);if(!h)return;x.hist=x.hist.filter(y=>y.id!==hid);tomb(hid);if(x.balance!=null)x.balance=Math.round((x.balance+h.amt)*100)/100;await commit();return}
+  if(a==='ask'){if(S)openAsk();return}
   if(a==='animTog'){try{localStorage.setItem('penny.anim',animOff()?'on':'off')}catch(e){}applyAnimPref();if(!animOff())sparkleAt(b);render();return}
   if(a==='skin'){S.ui=S.ui||{};S.ui.skin=b.dataset.v;vault.skin=b.dataset.v;applySkin(b.dataset.v);await commit();return}
   if(a==='payarm'){payArm=id;render();return}
@@ -931,6 +946,52 @@ function syncStatusHtml(){const s=syncState,c=syncCfg();if(!c)return'<span class
   return`<span class="badge ${b[1]}">${esc(b[0])}</span>${s.msg?`<p class="small ${s.status==='offline'?'mute':''}" style="margin-top:6px">${esc(s.msg)}</p>`:''}${s.status==='mismatch'?`<div class="row" style="margin-top:8px"><button type="button" class="dark" data-act="useCloud">Use the synced vault here</button><button type="button" data-act="useLocal">Keep this device's vault</button></div><p class="tiny mute">"Use the synced vault" replaces this device's data, then you unlock with that vault's master password. "Keep this device's vault" overwrites the synced copy.</p>`:''}`}
 async function adoptRemote(obj,sha){vault={v:1,salt:obj.salt,iter:obj.iter,pw:obj.pw,data:obj.data,bio:null,bioTest:'',sync:{sha,remoteUpdated:obj.updated,dirty:false}};writeVault(vault)}
 
+/* ================= Ask Claude (copy a private snapshot, open Claude) ================= */
+const ASKQ=[['How am I doing?','How am I doing overall? What should I focus on this week?'],['Can I afford it?','Can I afford '],['Plan my week','Give me a simple money plan for this week: what to set aside for rent and what to pay.'],['Pay down my card','How should I pay down my credit card without falling behind on rent?'],['Side money ideas','Suggest realistic ways to earn an extra $200–$500 this month based on my situation.']];
+const cleanName=s=>String(s||'').replace(/\s*[•·*xX#]{2,}\s*\d{2,4}\b/g,'').replace(/\b\d{4,}\b/g,'').replace(/\s{2,}/g,' ').trim();
+const ord=n=>n+(['th','st','nd','rd'][(n%100>10&&n%100<14)?0:n%10<4?n%10:0]);
+function askSnapshot(){const t=today0(),c=goalCalc(),mi=monthItems(),m=mkey(t),L=[];
+  L.push(`Penny snapshot · ${t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})} (USD)`);
+  L.push('','RENT (top priority)');
+  if(c.status==='setup')L.push('- Rent goal not set up yet.');
+  else{
+    if(c.next){const dl=Math.ceil(c.daysLeft);L.push(`- Next payment: ${cleanName(c.label)}, ${m0(c.amount)} due ${fdate(c.due)} (${dl<=0?'due today':dl===1?'1 day left':dl+' days left'})`);
+      L.push(`- Saved toward it: ${m0(c.saved)} (${pct(c.frac)}), ${m0(c.remaining)} still to go`);
+      L.push(`- Status: ${{ahead:'ahead of schedule by '+m0(c.diff),on:'on track',behind:'behind by '+m0(-c.diff)+' (catch-up about '+m0(c.catchUp)+'/week)',funded:'fully funded'}[c.status]||c.status}`);
+      if(c.remaining>0)L.push(`- Needed from here: about ${m0(c.perWeek)}/week (${m0(c.perMonth)}/month)`);
+      L.push(`- Saved this week: ${m0(c.thisWeek)} · average pace ${m0(c.pace)}/week${c.streak>1?' · '+c.streak+'-week streak':''}`)}
+    else L.push('- Every rent payment on the list is paid.');
+    const later=c.P.rows.filter(x=>!x.paid&&x!==c.next);later.forEach(x=>L.push(`- Later: ${cleanName(x.label||'Rent')}, ${m0(x.amount)} due ${fdate(pd(x.due))}`));
+    c.P.rows.filter(x=>x.paid).forEach(x=>L.push(`- Paid: ${cleanName(x.label||'Rent')}, ${m0(x.amount)}${x.paidOn?' on '+fdate(pd(x.paidOn)):''}${x.fromFund?' (from the rent fund)':''}`))}
+  L.push('',`BILLS THIS MONTH (${t.toLocaleDateString('en-US',{month:'long'})}): ${m0(mi.total)} total, ${m0(mi.paid)} paid, ${m0(mi.left)} left`);
+  if(!mi.items.length)L.push('- No bills entered yet.');
+  mi.items.forEach(i=>{const st=i.paid?'paid':i.inDays==null?'due this month':i.inDays<0?'OVERDUE':i.inDays===0?'due today':'due in '+i.inDays+' days';L.push(`- ${cleanName(i.name)}: ${m2(i.amount)}${i.day?', due the '+ord(i.day):''} (${st})`)});
+  const cards=S.cards.filter(x=>x.balance!=null);if(cards.length){L.push('','CREDIT CARDS');cards.forEach(x=>{const k=cardCalc(x);
+    L.push(`- ${cleanName(x.name)||'Card'}: balance ${m2(x.balance)}${x.limit?' of '+m0(x.limit)+' limit ('+pct(k.util)+' used)':''}${x.apr?', APR '+x.apr+'%':''}${x.min?', minimum '+m2(x.min):''}${x.plan?', I plan to pay '+m2(x.plan)+'/month':''}${x.dueDay?', due the '+ord(x.dueDay):''}; paid ${m2(k.paidThis)} so far this month${k.n?'; paid off in about '+k.n+' months at that pace':''}`)})}
+  const car=S.car;if(car.balance!=null||car.payment){const cc=carCalc();L.push('','CAR LOAN',`- ${cleanName(car.name)||'Car loan'}: ${m0(car.balance)} left, ${m2(car.payment)}/month${car.apr?', APR '+car.apr+'%':''}${cc.n!=null?', '+cc.n+' payments left':''}${car.paid[m]?' (paid this month)':''}`)}
+  const ex=S.extras.filter(e=>e.d.slice(0,7)===m);if(ex.length){L.push('',`ONE-OFF SPENDING THIS MONTH: ${m0(sum(ex.map(e=>e.amt)))}`);ex.slice(-8).forEach(e=>L.push(`- ${fshort(pd(e.d))}: ${cleanName(e.name)} ${m2(e.amt)}`))}
+  const side=sum(S.contribs.filter(k=>k.src==='Side hustle'&&k.d.slice(0,4)===String(t.getFullYear())).map(k=>k.amt));if(side)L.push('',`SIDE HUSTLE income saved this year: ${m0(side)}`);
+  return L.join('\n')}
+function askText(){const q=($('#askQ')&&$('#askQ').value.trim())||'How am I doing overall? What should I focus on this week?';
+  return`I use a private budget app called Penny. Here's my current snapshot. Please be my friendly, practical money coach: be encouraging, give specific dollar amounts, and keep rent (my top priority) on track.\n\n${$('#askSnap')?$('#askSnap').value:askSnapshot()}\n\nMy question: ${q}`}
+function openAsk(){const el=$('#ask');el.innerHTML=`<div class="sheet card" role="dialog" aria-modal="true" aria-labelledby="askT">
+   <div class="ch"><h2 id="askT">Ask Claude</h2><button type="button" class="ghost" data-act="askClose" aria-label="Close">Close</button></div>
+   <p class="small mute">Pick a question or type your own. Penny copies a snapshot of your numbers, then opens Claude. Paste it there.</p>
+   <div class="row askchips">${ASKQ.map(([l,q],i)=>`<button type="button" class="chip" data-act="askPick" data-v="${i}">${esc(l)}</button>`).join('')}</div>
+   <label for="askQ">Your question</label><textarea id="askQ" rows="2" placeholder="ex. Can I afford a $600 trip in December and still make rent?"></textarea>
+   <details class="askprev"><summary class="small">What gets shared (you can edit it)</summary><textarea id="askSnap" rows="10" spellcheck="false">${esc(askSnapshot())}</textarea></details>
+   <p class="tiny mute">🔒 No card or account numbers, no passwords, no keys. Nothing leaves Penny until you paste it.</p>
+   <div class="row"><button type="button" class="pri" data-act="askGo">Copy &amp; open Claude</button><button type="button" data-act="askCopy">Copy only</button></div></div>`;
+  el.style.display='grid';requestAnimationFrame(()=>el.classList.add('show'))}
+function closeAsk(){const el=$('#ask');el.classList.remove('show');setTimeout(()=>{el.style.display='none';el.innerHTML=''},animOff()?0:260)}
+function copyFallback(txt){const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,txt.length);let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok}
+function copyText(txt){let ok=false;try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).catch(()=>copyFallback(txt));ok=true}}catch(e){}
+  if(!ok){const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,txt.length);try{ok=document.execCommand('copy')}catch(e){}ta.remove()}return ok}
+$('#ask').addEventListener('click',e=>{if(e.target.id==='ask'){closeAsk();return}const b=e.target.closest('button[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a==='askClose'){closeAsk();return}
+  if(a==='askPick'){const q=ASKQ[+b.dataset.v][1],ta=$('#askQ');ta.value=q;ta.focus();ta.setSelectionRange(q.length,q.length);$('#ask').querySelectorAll('[data-act=askPick]').forEach(x=>x.setAttribute('aria-pressed',x===b));retrigger(b,'popp');return}
+  if(a==='askGo'||a==='askCopy'){const txt=askText();copyText(txt);if(a==='askGo')window.open('https://claude.ai/new','_blank','noopener');sparkleAt(b,10);closeAsk();toast(a==='askGo'?'Copied. In Claude, tap the message box and paste.':'Copied. Paste it into any Claude chat.');return}});
+
 /* ================= login briefing ================= */
 let briefTimer;
 function briefing(){if(!S)return;const c=goalCalc(),mi=monthItems(),wk=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays>=0&&i.inDays<=7),od=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays<0);
@@ -951,7 +1012,7 @@ function briefing(){if(!S)return;const c=goalCalc(),mi=monthItems(),wk=mi.items.
 $('#brief').addEventListener('click',()=>{$('#brief').classList.remove('show')});
 /* ================= lock / unlock ================= */
 function showLock(){$('#app').style.display='none';$('#connectForm').hidden=true;setTimeout(()=>checkUpdate(),400);$('#lock').style.display='grid';$('#setupForm').hidden=!!vault;$('#unlockForm').hidden=!vault;$('#bioBtn').hidden=!(vault&&vault.bio);['#pw','#pw1','#pw2'].forEach(s=>$(s).value='');pigState('')}
-function lock(){DK=null;S=null;heroPrev=null;$('#brief').classList.remove('show');clearTimeout(pushTimer);syncState={status:'off',msg:''};bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
+function lock(){$('#ask').style.display='none';$('#ask').className='';$('#ask').innerHTML='';DK=null;S=null;heroPrev=null;$('#brief').classList.remove('show');clearTimeout(pushTimer);syncState={status:'off',msg:''};bioNote='';open.clear();$('#view').innerHTML='';$('#toast').style.display='none';showLock()}
 function opened(){setTimeout(()=>syncNow('open'),600);const rm=reduceMotion();pigState('');$('#lock').classList.add('opening');
   setTimeout(()=>{$('#lock').style.display='none';$('#lock').classList.remove('opening');$('#app').style.display='block';tab='home';const v=$('#view');if(!rm)v.classList.add('enter');render();if(!rm)v.querySelectorAll('.card').forEach((c,i)=>{c.style.animationDelay=(i*70)+'ms'});window.scrollTo(0,0);setTimeout(()=>{v.classList.remove('enter');v.querySelectorAll('.card').forEach(c=>c.style.animationDelay='')},1400);setTimeout(briefing,rm?200:700)},rm?50:1200);last=Date.now()}
 const busy=(el,t)=>{el.className='msg';el.textContent=t},fail=(el,t)=>{el.className='msg err';el.textContent=t};
@@ -987,7 +1048,7 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.
   catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Penny backup.')}});
 
 /* ================= auto-update check ================= */
-const APP_VERSION='2026-11-29.11';
+const APP_VERSION='2026-11-29.12';
 async function latestVersion(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return null;const m=(await r.text()).match(/APP_VERSION='([^']+)'/);return m?m[1]:null}catch(e){return null}}
 async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())}
 const onLockScreen=()=>!DK&&$('#lock').style.display!=='none';
