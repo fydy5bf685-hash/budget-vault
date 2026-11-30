@@ -402,7 +402,7 @@ button:active:not(:disabled){transform:scale(.95)}
 /* ================= basics ================= */
 const $=s=>document.querySelector(s);
 const enc=new TextEncoder(),dec=new TextDecoder();
-const KEY='budgetVault.v1',ITER=600000,IDLE=5*60*1000,BG=60*1000,DAY=864e5;
+const KEY='budgetVault.v1',ITER=600000,IDLE=15*60*1000,BG=15*60*1000,DAY=864e5;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const usd0=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -702,7 +702,7 @@ function vBoost(){
 
 function vSettings(){
   const c=vault.data?vault.data.ct:'';
-  const rows=[['Encryption','AES-256-GCM. The key comes from your password (PBKDF2, 600,000 rounds).'],['Saved where',!storageOK?'This page can\'t save here. The data disappears when you close it.':syncCfg()?'Encrypted on this device, plus an encrypted copy in your private GitHub repository for syncing.':'Encrypted, on this device only.'],['Face ID / Touch ID',vault.bio?'On. The key is protected by Face ID / Touch ID.':'Off.'],['Last Face ID test',vault.bioTest||'Not tried yet.'],['Running as',standalone()?'Installed app.':'Browser tab. Add it to your Home Screen or Dock so the browser doesn\'t clear the data.'],['Keep data',persisted===true?'This device agreed to keep the data.':persisted===false?'Not guaranteed. Opening it from the app icon helps.':'Checking…'],['Auto-lock','After 5 minutes idle, or 1 minute in the background.'],['What\'s stored',null]];
+  const rows=[['Encryption','AES-256-GCM. The key comes from your password (PBKDF2, 600,000 rounds).'],['Saved where',!storageOK?'This page can\'t save here. The data disappears when you close it.':syncCfg()?'Encrypted on this device, plus an encrypted copy in your private GitHub repository for syncing.':'Encrypted, on this device only.'],['Face ID / Touch ID',vault.bio?'On. The key is protected by Face ID / Touch ID.':'Off.'],['Last Face ID test',vault.bioTest||'Not tried yet.'],['Running as',standalone()?'Installed app.':'Browser tab. Add it to your Home Screen or Dock so the browser doesn\'t clear the data.'],['Keep data',persisted===true?'This device agreed to keep the data.':persisted===false?'Not guaranteed. Opening it from the app icon helps.':'Checking…'],['Auto-lock','After 15 minutes with no activity, or 15 minutes in the background.'],['What\'s stored',null]];
   return`<div class="grid g2 sec"><div class="grid">${skinCard()}${syncCard()}<div class="card"><div class="ch">${ico('shield','green')}<h2>Security</h2></div><dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]==null?`<span class="cipher">${esc(c.slice(0,64))}…</span><br><span class="tiny mute">This scrambled text is all that gets saved (${(c.length/1024).toFixed(1)} KB).</span>`:esc(r[1])}</dd>`).join('')}</dl>
    <div class="row">${vault.bio?'<button type="button" data-act="bioOff">Turn off Face ID / Touch ID</button>':'<button type="button" data-act="bioSet">Set up Face ID / Touch ID</button>'}<button type="button" data-act="lock">Lock now</button></div><div class="msg ${/^Success/.test(bioNote)||!bioNote?'':'err'}" role="status">${esc(bioNote)}</div></div></div>
    <div class="grid"><div class="card"><div class="ch">${ico('other','blue')}<h2>Encrypted backup</h2></div><p class="small mute">Scrambled the same way as the vault, so it only opens with your master password. Save it to iCloud Drive, then restore it on your other device.</p><div class="row"><button type="button" data-act="bkOut">Save a backup</button><label class="btnlike" for="bkIn">Restore from backup</label></div><div class="msg" id="bkMsg" role="status"></div></div>
@@ -1116,7 +1116,7 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.
   catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Penny backup.')}});
 
 /* ================= auto-update check ================= */
-const APP_VERSION='2026-11-30.2';
+const APP_VERSION='2026-11-30.3';
 async function latestVersion(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return null;const m=(await r.text()).match(/APP_VERSION='([^']+)'/);return m?m[1]:null}catch(e){return null}}
 async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())}
 const onLockScreen=()=>!DK&&$('#lock').style.display!=='none';
