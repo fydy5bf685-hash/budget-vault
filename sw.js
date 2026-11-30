@@ -1,7 +1,7 @@
 // Penny offline support. Caches only the app's own files, never your data.
 // Always tries the network first (skipping the browser's HTTP cache) so updates show up right away;
 // the saved copy is used only when offline.
-const CACHE = 'penny-v8';
+const CACHE = 'penny-v9';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -302,6 +302,25 @@ button:active:not(:disabled){transform:scale(.95)}
 #ask #askSnap{font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.45}
 .askchips{margin:6px 0 10px}.askchips .chip[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:1px}
 .askprev{margin:10px 0}.askprev summary{cursor:pointer;color:var(--blue);margin-bottom:6px}
+
+/* overall status */
+#view .card.status{margin-bottom:16px;border:2px solid transparent}
+.status .stmain{display:flex;gap:14px;align-items:center}
+.status h2{margin:0;font-size:22px}.status .stmain p{margin:2px 0 0}
+.status .stico{width:46px;height:46px;flex:none;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.status .stico circle{stroke:none}
+#view .card.st-ok{background:var(--greenSoft);border-color:var(--green)}#view .st-ok .stico circle{fill:var(--green)}
+#view .card.st-warn{background:var(--amberSoft);border-color:var(--amber)}#view .st-warn .stico circle{fill:var(--amber)}
+#view .card.st-bad{background:var(--redSoft);border-color:var(--red)}#view .st-bad .stico circle{fill:var(--red)}
+.stchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.stc{font-size:13px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.stc.ok{color:var(--green)}.stc.warn{color:var(--amber);border-color:var(--amber)}.stc.bad{color:var(--red);border-color:var(--red)}
+.stlist{margin-top:12px;display:grid;gap:8px}
+.sti{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;border-left:4px solid var(--amber)}
+.sti.bad{border-left-color:var(--red)}.sti span{font-size:14px}.sti button{flex:none}
+.stnotes{margin-top:10px}.stnotes p{margin:4px 0}
+.st-ok .stico{animation:popp .6s cubic-bezier(.3,1.6,.5,1)}
+.st-bad .stico{animation:pulseRed 1.8s ease-in-out infinite}@keyframes pulseRed{50%{transform:scale(1.08)}}
 </style>
 </head>
 <body>
@@ -499,7 +518,7 @@ function monthItems(){
   const t=today0(),m=mkey(t),items=[];
   if(S.car.payment)items.push({type:'car',id:'car',name:S.car.name||'Car loan',kind:'car',amount:S.car.payment,day:S.car.dueDay,paid:!!S.car.paid[m]});
   for(const c of S.cards){const cc=cardCalc(c);const amt=c.plan||c.min;if(amt||c.balance)items.push({type:'card',id:c.id,name:c.name,kind:'card',amount:amt||0,day:c.dueDay,paid:amt?cc.paidThis>=amt:cc.paidThis>0,partial:cc.paidThis})}
-  for(const b of S.bills)if(b.amount)items.push({type:'bill',id:b.id,name:b.name,kind:b.kind,amount:b.amount,day:b.dueDay,paid:!!b.paid[m]});
+  for(const b of S.bills)if(b.amount)items.push({type:'bill',id:b.id,name:b.name,kind:b.kind,amount:b.amount,day:b.dueDay,paid:!!b.paid[m]||autoPaid(b),auto:isAuto(b)});
   const dim=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();
   for(const i of items){if(i.day){const d=Math.min(i.day,dim);i.date=new Date(t.getFullYear(),t.getMonth(),d);i.inDays=Math.round((i.date-t)/DAY)}}
   items.sort((a,b)=>(a.paid-b.paid)||((a.day||99)-(b.day||99)));
@@ -569,7 +588,7 @@ function vHome(){
   const car=`<div class="card"><div class="ch">${ico('car','blue')}<h3>${esc(S.car.name||'Car loan')}</h3></div>${S.car.balance!=null?`<p class="num"><b>${m0(S.car.balance)}</b> <span class="mute">left</span></p>${cc.progress!=null?bar(cc.progress,'blue'):''}<p class="small mute">${cc.n!=null?`${cc.n} payments left · paid off around ${cc.payoff.toLocaleDateString('en-US',{month:'short',year:'numeric'})}`:'Add the APR to see your payoff date.'}</p>`:`<p class="mute small">Add your balance and payment to see your payoff date.</p><button type="button" data-act="tab" data-v="bills">Add car loan</button>`}</div>`;
   const extras=`<div class="card"><div class="ch">${ico('plane','amber')}<h3>Extras this month</h3></div><p class="num"><b>${m0(ex)}</b> <span class="mute">in one-off spending</span></p><p class="small mute">${ex&&c.baseWeekly?`That's about ${Math.round(ex/(c.baseWeekly/7))} days of rent saving. Totally okay when it's planned.`:'Trips, gifts, surprises. Log them in Extras so nothing sneaks up on you.'}</p></div>`;
   const askc=`<div class="card coach">${ico('other','blue')}<div><h3>Ask Claude</h3><p class="small">Advice on your real numbers: can I afford it, card payoff, this week's plan.</p><button type="button" class="pri" data-act="ask" style="margin-top:8px">Ask a question</button></div></div>`;
-  return`<div class="grid g2"><div class="grid">${hero}${coach}${askc}</div><div class="grid">${month}</div></div><div class="grid g3" style="margin-top:14px">${credit}${car}${extras}</div>`;
+  return`${statusCard()}<div class="grid g2"><div class="grid">${hero}${coach}${askc}</div><div class="grid">${month}</div></div><div class="grid g3" style="margin-top:14px">${credit}${car}${extras}</div>`;
 }
 
 function vRent(){
@@ -630,7 +649,7 @@ function vBills(){
    <div class="row"><input id="pay${x.id}" inputmode="decimal" placeholder="ex. ${x.plan||x.min||100}" style="flex:1 1 120px;width:auto" aria-label="Payment amount"><input id="payd${x.id}" type="date" value="${iso(today0())}" style="flex:0 1 150px;width:auto" aria-label="Payment date"><button type="button" class="pri" data-act="cardpay" data-id="${x.id}">Record payment</button></div><p class="tiny mute" style="margin-top:4px">Scheduled or pending? Pick the date it goes through.</p>
    ${x.hist.length?`<div class="list" style="margin-top:6px">${x.hist.slice().sort((a,b)=>a.d.localeCompare(b.d)).slice(-4).reverse().map(h=>`<div class="li"><span class="tiny mute">${fshort(pd(h.d))}${pd(h.d)>today0()?' · scheduled':''}</span><span class="num">${m2(h.amt)}</span><button type="button" class="ghost danger" data-act="delpay" data-id="${x.id}" data-h="${+h.id}">Undo</button></div>`).join('')}</div>`:''}
    ${open.has(ek)||x.balance==null?`<div class="edit form3">${fld('Card name','cards.'+x.id+'.name',x.name,'s')}${fld('Balance ($)','cards.'+x.id+'.balance',x.balance)}${fld('Credit limit ($)','cards.'+x.id+'.limit',x.limit)}${fld('APR (%)','cards.'+x.id+'.apr',x.apr)}${fld('Minimum payment ($)','cards.'+x.id+'.min',x.min)}${fld('Planned payment ($)','cards.'+x.id+'.plan',x.plan)}${fld('Due day (1–31)','cards.'+x.id+'.dueDay',x.dueDay,'i')}</div><p><button type="button" class="ghost danger" data-act="delcard" data-id="${x.id}">Remove this card</button></p>`:''}</div>`}).join('');
-  const bills=`<div class="card"><div class="ch">${ico('other','green')}<h2>Monthly bills</h2>${editBtn('bills')}</div><div class="list">${S.bills.map(b=>`<div class="li">${ico(b.kind,b.paid[m]?'green':'blue')}<div><b>${esc(b.name)}</b><div class="tiny mute num">${b.amount?m2(b.amount):'Add amount'}${b.dueDay?' · due the '+b.dueDay+(['th','st','nd','rd'][(b.dueDay%100>10&&b.dueDay%100<14)?0:b.dueDay%10<4?b.dueDay%10:0]):''}</div></div>${b.amount?`<button type="button" class="${b.paid[m]?'chip':''}" data-act="billpaid" data-id="${b.id}">${b.paid[m]?'✓ Paid':'Mark paid'}</button>`:'<span></span>'}</div>
+  const bills=`<div class="card"><div class="ch">${ico('other','green')}<h2>Monthly bills</h2>${editBtn('bills')}</div><div class="list">${S.bills.map(b=>`<div class="li">${ico(b.kind,b.paid[m]||autoPaid(b)?'green':'blue')}<div><b>${esc(b.name)}</b><div class="tiny mute num">${b.amount?m2(b.amount):'Add amount'}${b.dueDay?' · due the '+b.dueDay+(['th','st','nd','rd'][(b.dueDay%100>10&&b.dueDay%100<14)?0:b.dueDay%10<4?b.dueDay%10:0]):''}</div></div>${b.amount?`<button type="button" class="${b.paid[m]||autoPaid(b)?'chip':''}" data-act="billpaid" data-id="${b.id}">${b.paid[m]?'✓ Paid':autoPaid(b)?'✓ Autopaid':isAuto(b)?'Autopay':'Mark paid'}</button>`:'<span></span>'}</div>
    ${open.has('bills')?`<div class="edit form3" style="padding-bottom:12px">${fld('Name','bills.'+b.id+'.name',b.name,'s')}${fld('Amount ($)','bills.'+b.id+'.amount',b.amount)}${fld('Due day','bills.'+b.id+'.dueDay',b.dueDay,'i')}<div><label>Type</label><select data-f="bills.${b.id}.kind" data-t="s">${BILLKINDS.map(([k,l])=>`<option value="${k}" ${b.kind===k?'selected':''}>${l}</option>`).join('')}</select></div><div style="align-self:end"><button type="button" class="ghost danger" data-act="delbill" data-id="${b.id}">Remove</button></div></div>`:''}`).join('')}</div>
    <div class="row" style="margin-top:10px"><button type="button" data-act="addbill">+ Add a bill</button><button type="button" data-act="addcard">+ Add a credit card</button></div>
    ${!open.has('bills')?'<p class="tiny mute">Tap Edit to set amounts and due days. They repeat every month.</p>':''}</div>`;
@@ -905,7 +924,7 @@ const OWNER_GUESS=location.hostname.endsWith('.github.io')?location.hostname.spl
 const FILE='vault.json';
 let syncState={status:'off',msg:''},pushTimer=null,syncing=false,syncAgain=false,lastRemote=null;
 const syncCfg=()=>S&&S.sync&&S.sync.token?{token:S.sync.token,owner:S.sync.owner||OWNER_GUESS,repo:S.sync.repo||'budget-vault-data'}:null;
-function setSync(status,msg){syncState={status,msg:msg||'',at:status==='ok'?Date.now():syncState.at};const d=$('#syncDot');if(d){d.className='sdot '+status;d.title={ok:'Synced',busy:'Syncing…',err:'Sync problem',offline:'Offline: will sync later',mismatch:'Sync needs attention',off:'Sync off'}[status]||''}if(S&&tab==='settings'){const el=$('#syncStatus');if(el)el.innerHTML=syncStatusHtml()}}
+function setSync(status,msg){syncState={status,msg:msg||'',at:status==='ok'?Date.now():syncState.at};if(S&&tab==='home'){const sc=$('#view .card.status');if(sc){const tmp=document.createElement('div');tmp.innerHTML=statusCard();const nw=tmp.firstElementChild;if(nw&&nw.outerHTML!==sc.outerHTML)sc.replaceWith(nw)}}const d=$('#syncDot');if(d){d.className='sdot '+status;d.title={ok:'Synced',busy:'Syncing…',err:'Sync problem',offline:'Offline: will sync later',mismatch:'Sync needs attention',off:'Sync off'}[status]||''}if(S&&tab==='settings'){const el=$('#syncStatus');if(el)el.innerHTML=syncStatusHtml()}}
 function syncErr(r){const e=new Error(r.status===401?'GitHub rejected the access key. It may have expired. Make a new one and paste it here.':r.status===403?'GitHub refused access. Check the key has "Contents: Read and write" for budget-vault-data.':r.status===404?'Can\'t find the budget-vault-data repository with this key. Check the key was given access to it.':'GitHub error '+r.status+'. Will retry.');e.code=r.status;return e}
 async function ghApi(cfg,method,path,body,keepalive){return fetch('https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+path,{method,cache:'no-store',keepalive:!!keepalive,headers:Object.assign({'Authorization':'Bearer '+cfg.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
 async function remoteGet(cfg){const r=await ghApi(cfg,'GET','/contents/'+FILE+'?ref=main&t='+Date.now());
@@ -992,6 +1011,55 @@ $('#ask').addEventListener('click',e=>{if(e.target.id==='ask'){closeAsk();return
   if(a==='askPick'){const q=ASKQ[+b.dataset.v][1],ta=$('#askQ');ta.value=q;ta.focus();ta.setSelectionRange(q.length,q.length);$('#ask').querySelectorAll('[data-act=askPick]').forEach(x=>x.setAttribute('aria-pressed',x===b));retrigger(b,'popp');return}
   if(a==='askGo'||a==='askCopy'){const txt=askText();copyText(txt);if(a==='askGo')window.open('https://claude.ai/new','_blank','noopener');sparkleAt(b,10);closeAsk();toast(a==='askGo'?'Copied. In Claude, tap the message box and paste.':'Copied. Paste it into any Claude chat.');return}});
 
+/* ================= Overall status: is everything OK? ================= */
+const isAuto=b=>/autopay/i.test(b&&b.name||'');
+function autoPaid(b){if(!isAuto(b)||!b.dueDay)return false;const t=today0(),dim=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return t.getDate()>=Math.min(b.dueDay,dim)}
+const LVR={ok:0,info:0,warn:1,bad:2};
+function health(){const c=goalCalc(),mi=monthItems(),out=[],areas={};
+  const area=(k,lv,short)=>{const a=areas[k];if(!a||LVR[lv]>LVR[a.lv])areas[k]={lv,short}};
+  const add=(k,lv,msg,act)=>{out.push({k,lv,msg,act});area(k,lv==='info'?'ok':lv,null)};
+  // rent
+  if(c.status==='setup'){add('Rent','warn','Your rent goal isn\'t set up yet.','rent');areas.Rent.short='Not set up'}
+  else if(!c.next)area('Rent','ok','All paid');
+  else{const dl=Math.ceil(c.daysLeft);
+    if(c.remaining>0&&dl<=3){add('Rent','bad',`${c.label} (${m0(c.amount)}) is due ${dl<=0?'today':'in '+dl+' day'+(dl===1?'':'s')} and still needs ${m0(c.remaining)}. If it's paid, mark it paid.`,'rent');areas.Rent.short=dl<=0?'Due today':'Due in '+dl+'d'}
+    else if(c.status==='behind'){add('Rent','warn',`${m0(-c.diff)} behind on ${c.label}. About ${m0(c.catchUp)} a week catches you up.`,'rent');areas.Rent.short='Behind'}
+    else area('Rent','ok',{ahead:'Ahead',funded:'Funded'}[c.status]||'On track');
+    if(/tbd/i.test(c.label||''))add('Rent','info',`${c.label}: the due date (${fshort(c.due)}) is a placeholder. Update it when you know.`,'rent')}
+  // bills (car + card payments + bills)
+  const od=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays<0),soon=mi.items.filter(i=>!i.paid&&!i.auto&&i.inDays!=null&&i.inDays>=0&&i.inDays<=3);
+  od.forEach(i=>add('Bills','bad',`${i.name} (${m2(i.amount)}) was due ${fshort(i.date)} and isn't marked paid.`,'bills'));
+  soon.forEach(i=>add('Bills','warn',`${i.name} (${m2(i.amount)}) is due ${i.inDays===0?'today':'in '+i.inDays+' day'+(i.inDays===1?'':'s')}.`,'bills'));
+  if(od.length)areas.Bills.short=od.length+' overdue';else if(soon.length)areas.Bills.short=soon.length+' due soon';
+  else area('Bills','ok',!mi.items.length?'None added':mi.left<=0?'All paid':'On schedule');
+  // credit cards
+  const cs=S.cards.filter(x=>x.balance!=null);let worstU=null;
+  cs.forEach(x=>{const k=cardCalc(x),n=cleanName(x.name)||'Card';if(k.util!=null)worstU=Math.max(worstU||0,k.util);
+    if(k.bad)add('Card','warn',`${n}: the planned payment is less than the monthly interest, so the balance would grow.`,'bills');
+    else if(k.util!=null&&k.util>=.5)add('Card','warn',`${n} is ${pct(k.util)} used. Getting under 30% helps your credit score most.`,'bills');
+    else if(k.util!=null&&k.util>=.3)add('Card','info',`${n} is ${pct(k.util)} used. Under 30% is the sweet spot.`,'bills')});
+  if(cs.length&&(!areas.Card||areas.Card.lv==='ok'))area('Card','ok',worstU!=null?pct(worstU)+' used':'OK');
+  if(areas.Card&&!areas.Card.short)areas.Card.short=worstU!=null?pct(worstU)+' used':'Check';
+  // car
+  if(S.car.payment){const m=mkey(today0());const ci=mi.items.find(i=>i.type==='car');area('Car','ok',S.car.paid[m]?'Paid':ci&&ci.inDays!=null?'Due '+fshort(ci.date):'This month');if(ci&&!ci.paid&&ci.inDays!=null&&ci.inDays<=3)areas.Car={lv:ci.inDays<0?'bad':'warn',short:ci.inDays<0?'Overdue':'Due soon'}}
+  // sync
+  const ss=syncState.status;
+  if(ss==='err')add('Sync','warn','Sync hit a problem. Tap 🔄 to retry. Your data is safe on this device.',null);
+  else if(ss==='mismatch')add('Sync','bad','Sync needs you to pick which vault to keep (Settings). Pick the cloud one if unsure.','settings');
+  else if(ss==='off')add('Sync','warn','Sync is off, so changes stay on this device only.','settings');
+  if(areas.Sync)areas.Sync.short={err:'Problem',mismatch:'Needs you',off:'Off'}[ss];else area('Sync','ok',ss==='offline'?'Offline, will catch up':ss==='busy'?'Syncing…':'Synced');
+  const lv=Object.values(areas).reduce((w,a)=>LVR[a.lv]>LVR[w]?a.lv:w,'ok');
+  return{lv,areas,issues:out.filter(o=>o.lv==='bad'||o.lv==='warn').sort((a,b)=>LVR[b.lv]-LVR[a.lv]),notes:out.filter(o=>o.lv==='info')}}
+function statusCard(){const h=health(),n=h.issues.length;
+  const title=h.lv==='ok'?'Everything\'s OK':h.lv==='bad'?(n===1?'1 thing needs attention':n+' things need attention'):(n===1?'1 thing to keep an eye on':n+' things to keep an eye on');
+  const sub=h.lv==='ok'?'Rent, bills, card and sync all checked. Nothing needs you right now.':'Everything else checks out.';
+  const icon=h.lv==='ok'?'<path d="M7 12.5l3.2 3.2L17 9"/>':'<path d="M12 7v6M12 16.5v.5"/>';
+  const order=['Rent','Bills','Car','Card','Sync'];
+  return`<div class="card status st-${h.lv}" role="status"><div class="stmain"><svg class="stico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${icon}</svg><div><h2>${title}</h2><p class="small">${sub}</p></div></div>
+   <div class="stchips">${order.filter(k=>h.areas[k]).map(k=>{const a=h.areas[k];return`<span class="stc ${a.lv}">${a.lv==='ok'?'✓':'!'} ${k}: ${esc(a.short||'')}</span>`}).join('')}</div>
+   ${n?`<div class="stlist">${h.issues.map(i=>`<div class="sti ${i.lv}"><span>${esc(i.msg)}</span>${i.act?`<button type="button" data-act="tab" data-v="${i.act}">Fix</button>`:''}</div>`).join('')}</div>`:''}
+   ${h.notes.length?`<div class="stnotes">${h.notes.map(i=>`<p class="tiny">ℹ️ ${esc(i.msg)}</p>`).join('')}</div>`:''}</div>`}
+
 /* ================= login briefing ================= */
 let briefTimer;
 function briefing(){if(!S)return;const c=goalCalc(),mi=monthItems(),wk=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays>=0&&i.inDays<=7),od=mi.items.filter(i=>!i.paid&&i.inDays!=null&&i.inDays<0);
@@ -1048,7 +1116,7 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files&&e.target.
   catch(err){const m=S?$('#bkMsg'):$('#setupMsg');if(m)fail(m,'That file isn\'t a Penny backup.')}});
 
 /* ================= auto-update check ================= */
-const APP_VERSION='2026-11-30.1';
+const APP_VERSION='2026-11-30.2';
 async function latestVersion(){try{const r=await fetch('./index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return null;const m=(await r.text()).match(/APP_VERSION='([^']+)'/);return m?m[1]:null}catch(e){return null}}
 async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{})}}catch(e){}location.replace(location.pathname+'?u='+Date.now())}
 const onLockScreen=()=>!DK&&$('#lock').style.display!=='none';
